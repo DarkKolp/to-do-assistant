@@ -27,7 +27,7 @@ feito **e** revisto. Uma fase fecha quando funciona e o Nuno responde às 3 perg
 - [x] Serviço de tarefas (criar, listar por dia, concluir, passar para amanhã), com testes que limpam a base no fim
 - [x] Endpoints: criar, listar por dia, concluir, passar para amanhã
 - [x] Testes dos endpoints contra o Postgres local (base separada `<nome>_test`)
-- [ ] Responder às 3 perguntas da fase 2
+- [x] Responder às 3 perguntas da fase 2
 
 ## Fase 3 — Página web + deploy (a partir daqui usa a app todos os dias)
 
