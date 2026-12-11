@@ -24,9 +24,10 @@ feito **e** revisto. Uma fase fecha quando funciona e o Nuno responde às 3 perg
   - [x] `DATABASE_URL` lida pela app (`app/config.py` + `tests/test_config.py`)
 - [x] Modelos com SQLAlchemy: `Task` (título, dia, concluída), `Tag` (muitos-para-muitos com `task_tags`) e `PomodoroLog` (`app/models.py`)
 - [x] Primeira migração com Alembic
-- [ ] Serviço de tarefas com a regra "máximo 3 por dia", e um teste para essa regra
-- [ ] Endpoints: criar, listar por dia, concluir, passar para amanhã
-- [ ] Testes dos endpoints contra o Postgres local
+- [x] Serviço de tarefas (criar, listar por dia, concluir, passar para amanhã), com testes que limpam a base no fim
+- [x] Endpoints: criar, listar por dia, concluir, passar para amanhã
+- [x] Testes dos endpoints contra o Postgres local (base separada `<nome>_test`)
+- [ ] Responder às 3 perguntas da fase 2
 
 ## Fase 3 — Página web + deploy (a partir daqui usa a app todos os dias)
 
@@ -68,5 +69,5 @@ feito **e** revisto. Uma fase fecha quando funciona e o Nuno responde às 3 perg
 
 ## Pendentes soltos
 
-- [ ] `tests/test_config.py` precisa de um `.env` na máquina. No GitHub Actions (fase 3) não existe: definir `DATABASE_URL` como variável de ambiente no workflow.
+- [ ] `tests/test_config.py` precisa de um `.env` na máquina. No GitHub Actions (fase 3) não existe: definir `DATABASE_URL` como variável de ambiente no workflow, e dar ao job um Postgres (os testes da fase 2 criam a base `<nome>_test`).
 - [ ] O pytest mostra um `StarletteDeprecationWarning` que sugere trocar `httpx` por `httpx2`. Rever quando atualizar as dependências.
