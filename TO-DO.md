@@ -10,16 +10,18 @@ feito **e** revisto. Uma fase fecha quando funciona e o Nuno responde às 3 perg
 - [x] Endpoint `GET /health` em `app/main.py`
 - [x] Arrancar com uvicorn e ver `/health` e `/docs`
 - [x] Teste `tests/test_health.py` a passar
-- [ ] Primeiro commit
-- [ ] Responder às 3 perguntas:
+- [x] Primeiro commit
+- [x] Responder às 3 perguntas:
   - Qual é a diferença entre o FastAPI e o uvicorn?
   - O que quer dizer cada parte de `app.main:app`?
   - Porque é que o teste passa sem o servidor estar a correr?
 
 ## Fase 2 — API de tarefas + Postgres
 
-- [ ] Postgres local em Docker (`compose.yaml` para desenvolvimento e testes)
-- [ ] Configuração por variáveis de ambiente (`DATABASE_URL`), com `.env` fora do git
+- [x] Postgres local em Docker (`compose.yaml` para desenvolvimento e testes)
+- [x] Configuração por variáveis de ambiente (`DATABASE_URL`), com `.env` fora do git
+  - [x] `.env` e `.env.example` com as variáveis do Postgres
+  - [x] `DATABASE_URL` lida pela app (`app/config.py` + `tests/test_config.py`)
 - [ ] Modelo `Task` com SQLAlchemy: título, primeiro passo, estimativa em minutos, dia, concluída
 - [ ] Primeira migração com Alembic
 - [ ] Serviço de tarefas com a regra "máximo 3 por dia", e um teste para essa regra
@@ -66,4 +68,5 @@ feito **e** revisto. Uma fase fecha quando funciona e o Nuno responde às 3 perg
 
 ## Pendentes soltos
 
+- [ ] `tests/test_config.py` precisa de um `.env` na máquina. No GitHub Actions (fase 3) não existe: definir `DATABASE_URL` como variável de ambiente no workflow.
 - [ ] O pytest mostra um `StarletteDeprecationWarning` que sugere trocar `httpx` por `httpx2`. Rever quando atualizar as dependências.
