@@ -22,7 +22,7 @@ feito **e** revisto. Uma fase fecha quando funciona e o Nuno responde às 3 perg
 - [x] Configuração por variáveis de ambiente (`DATABASE_URL`), com `.env` fora do git
   - [x] `.env` e `.env.example` com as variáveis do Postgres
   - [x] `DATABASE_URL` lida pela app (`app/config.py` + `tests/test_config.py`)
-- [ ] Modelo `Task` com SQLAlchemy: título, primeiro passo, estimativa em minutos, dia, concluída
+- [x] Modelos com SQLAlchemy: `Task` (título, dia, concluída), `Tag` (muitos-para-muitos com `task_tags`) e `PomodoroLog` (`app/models.py`)
 - [ ] Primeira migração com Alembic
 - [ ] Serviço de tarefas com a regra "máximo 3 por dia", e um teste para essa regra
 - [ ] Endpoints: criar, listar por dia, concluir, passar para amanhã
