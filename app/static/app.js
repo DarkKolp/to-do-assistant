@@ -1,6 +1,5 @@
 "use strict";
 
-const ROUTINE_TAG = "rotina"; // uma tarefa com esta tag é uma rotina
 const WEEKDAYS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]; // 0 = segunda, como no backend
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -26,6 +25,7 @@ const format = (iso, options) => parse(iso).toLocaleDateString("pt-PT", options)
 
 // ---------- estado ----------
 const state = {
+  space: null, // id do espaço aberto (Pessoal ou Casa)
   day: today(), // dia selecionado
   month: today().slice(0, 7), // mês mostrado no calendário (AAAA-MM)
   tasks: [], // tarefas do intervalo visível (semana + mês do calendário)
@@ -65,9 +65,9 @@ function toast(message) {
 }
 
 async function api(path, options = {}) {
-  const init = { method: options.method };
+  const init = { method: options.method, headers: { Authorization: `Bearer ${await accessToken()}` } };
   if (options.body !== undefined) {
-    init.headers = { "Content-Type": "application/json" };
+    init.headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(options.body);
   }
   const response = await fetch(path, init);
@@ -99,7 +99,7 @@ async function load() {
   const ticket = ++loadTicket; // se o utilizador navegar depressa, só vale a última resposta
   const [start, end] = visibleRange();
   try {
-    const tasks = await api(`/tasks?start=${start}&end=${end}`);
+    const tasks = await api(`/tasks?space_id=${state.space}&start=${start}&end=${end}`);
     if (ticket !== loadTicket) return;
     state.tasks = tasks;
   } catch {
@@ -109,8 +109,10 @@ async function load() {
 }
 
 async function loadTags() {
+  const space = state.space;
   try {
-    state.tags = await api("/tags");
+    const tags = await api(`/tags?space_id=${space}`);
+    if (space === state.space) state.tags = tags;
   } catch {
     toast("Não consegui carregar as tags.");
   }
@@ -134,7 +136,7 @@ function render() {
   renderCalendar();
 }
 
-function progressRow(label, stats, extraClass = "") {
+function progressRow(label, stats) {
   const pct = Math.round(stats.pct);
   const summary = stats.total ? `${stats.done} de ${stats.total}` : "sem itens";
   return h(
@@ -144,7 +146,7 @@ function progressRow(label, stats, extraClass = "") {
     h(
       "div",
       {
-        class: `bar ${extraClass}`,
+        class: "bar",
         role: "progressbar",
         "aria-valuenow": pct,
         "aria-valuemin": 0,
@@ -166,8 +168,7 @@ function renderHero() {
   const dayTasks = byDay(state.day);
   const weekTasks = weekDays().flatMap(byDay);
   $("#bars").replaceChildren(
-    progressRow("Tarefas do dia", ratio(dayTasks.filter((task) => !task.is_routine))),
-    progressRow("Rotinas do dia", ratio(dayTasks.filter((task) => task.is_routine)), "org"),
+    progressRow("Tarefas do dia", ratio(dayTasks)),
     progressRow("Semana", ratio(weekTasks)),
   );
 }
@@ -198,8 +199,7 @@ function renderWeek() {
 }
 
 function taskItem(task) {
-  const extraTags = task.tags.filter((tag) => tag.name !== ROUTINE_TAG);
-  const showMeta = extraTags.length > 0 || task.series_id;
+  const showMeta = task.tags.length > 0 || task.series_id;
   return h(
     "li",
     { class: `item ${task.done ? "done" : ""}`, dataset: { id: task.id } },
@@ -219,10 +219,10 @@ function taskItem(task) {
       { type: "button", class: "main", dataset: { action: "edit" }, "aria-label": `Editar: ${task.title}` },
       h("b", {}, task.title),
       showMeta
-        ? h("span", { class: "meta" }, ...extraTags.map((tag) => h("span", { class: "tag" }, tag.name)), task.series_id ? h("span", { class: "mut" }, "↻ repete") : null)
+        ? h("span", { class: "meta" }, ...task.tags.map((tag) => h("span", { class: "tag" }, tag.name)), task.series_id ? h("span", { class: "mut" }, "↻ repete") : null)
         : null,
     ),
-    !task.done && !task.is_routine
+    !task.done
       ? h("button", { type: "button", class: "move", dataset: { action: "tomorrow" }, "aria-label": `Passar para o dia seguinte: ${task.title}` }, "amanhã →")
       : null,
   );
@@ -235,15 +235,10 @@ function fillList(list, tasks, emptyText) {
 }
 
 function renderLists() {
-  const dayTasks = byDay(state.day);
-  const routines = dayTasks.filter((task) => task.is_routine);
-  const tasks = dayTasks.filter((task) => !task.is_routine);
-  fillList($("#routines-list"), routines, "Sem rotinas neste dia. Cria uma com “+ nova”.");
+  const tasks = byDay(state.day);
   fillList($("#tasks-list"), tasks, "Sem tarefas neste dia. Escreve a primeira acima.");
-  for (const [id, group] of [["routines", routines], ["tasks", tasks]]) {
-    const stats = ratio(group);
-    $(`#${id}-count`).textContent = stats.total ? `${stats.done}/${stats.total}` : "0";
-  }
+  const stats = ratio(tasks);
+  $("#tasks-count").textContent = stats.total ? `${stats.done}/${stats.total}` : "0";
 }
 
 function renderCalendar() {
@@ -256,7 +251,7 @@ function renderCalendar() {
   $("#cal-grid").replaceChildren(
     ...WEEKDAYS.map((name) => h("small", { class: "cal-head" }, name)),
     ...days.map((day) => {
-      const items = byDay(day).sort((a, b) => b.is_routine - a.is_routine || a.id - b.id);
+      const items = byDay(day).sort((a, b) => a.id - b.id);
       const classes = ["cell", "btn"];
       if (day.slice(0, 7) !== state.month) classes.push("out");
       if (day === today()) classes.push("is-today");
@@ -273,7 +268,7 @@ function renderCalendar() {
         h(
           "span",
           { class: "dots" },
-          ...items.slice(0, 8).map((task) => h("i", { class: `dot ${task.is_routine ? "routine" : ""} ${task.done ? "done" : ""}` })),
+          ...items.slice(0, 8).map((task) => h("i", { class: `dot ${task.done ? "done" : ""}` })),
           items.length > 8 ? h("small", {}, `+${items.length - 8}`) : null,
         ),
       );
@@ -320,7 +315,6 @@ function onListClick(event) {
   else if (button.dataset.action === "tomorrow") run(() => api(`/tasks/${id}/move-to-tomorrow`, { method: "POST" }));
 }
 
-$("#routines-list").addEventListener("click", onListClick);
 $("#tasks-list").addEventListener("click", onListClick);
 
 $("#add-form").addEventListener("submit", async (event) => {
@@ -330,7 +324,7 @@ $("#add-form").addEventListener("submit", async (event) => {
   if (!title) return;
   const submit = $("button[type=submit]", event.target);
   submit.disabled = true; // evita criar a mesma tarefa duas vezes ao tocar em dobro
-  await run(() => api("/tasks", { method: "POST", body: { title, day: state.day } }));
+  await run(() => api("/tasks", { method: "POST", body: { space_id: state.space, title, day: state.day } }));
   input.value = "";
   submit.disabled = false;
   input.focus(); // pronto para escrever a seguinte
@@ -375,21 +369,13 @@ function ask(title, text, choices) {
 function openTaskDialog(task = null) {
   const editing = task !== null;
   const { dialog, body } = dialogShell(editing ? "Editar" : "Nova");
-  const routineTag = state.tags.find((tag) => tag.name === ROUTINE_TAG);
-  // As tags "normais" escolhidas. A tag "rotina" não entra aqui: é o botão Tarefa/Rotina.
-  const chosen = new Set(editing ? task.tags.filter((tag) => tag.name !== ROUTINE_TAG).map((tag) => tag.id) : []);
-
-  // tipo: tarefa ou rotina
-  const kindChip = (value, label, checked) =>
-    h("label", { class: `chip ${value}` }, h("input", { type: "radio", name: "kind", value, checked }), label);
-  const isRoutine = editing && task.is_routine;
+  const chosen = new Set(editing ? task.tags.map((tag) => tag.id) : []);
 
   // tags
   const tagBox = h("div", { class: "chips" });
   const drawTags = () => {
-    const others = state.tags.filter((tag) => tag.name !== ROUTINE_TAG);
     tagBox.replaceChildren(
-      ...(others.length ? others.map((tag) =>
+      ...(state.tags.length ? state.tags.map((tag) =>
         h(
           "label",
           { class: "chip" },
@@ -404,9 +390,9 @@ function openTaskDialog(task = null) {
     const name = newTag.value.trim();
     if (!name) return;
     try {
-      const tag = await api("/tags", { method: "POST", body: { name } });
+      const tag = await api("/tags", { method: "POST", body: { space_id: state.space, name } });
       await loadTags();
-      if (tag.name !== ROUTINE_TAG) chosen.add(tag.id);
+      chosen.add(tag.id);
       newTag.value = "";
       drawTags();
     } catch (error) {
@@ -466,7 +452,6 @@ function openTaskDialog(task = null) {
   const form = h(
     "form",
     { class: "dlg-body", style: "padding:0" },
-    h("div", { class: "chips kind" }, kindChip("task", "Tarefa", !isRoutine), kindChip("routine", "Rotina", isRoutine)),
     h("label", { class: "field" }, "Título", h("input", { name: "title", type: "text", value: editing ? task.title : "", required: true, maxLength: 200, autofocus: true })),
     h("label", { class: "field" }, "Dia", h("input", { name: "day", type: "date", value: editing ? task.day : state.day, required: true })),
     h("div", { class: "field" }, "Tags", tagBox, h("div", { class: "row nw" }, newTag, h("button", { type: "button", class: "btn", onclick: addTag }, "Criar tag"))),
@@ -487,7 +472,6 @@ function openTaskDialog(task = null) {
     if (!title || !day) return;
 
     const tagIds = [...chosen];
-    if (data.get("kind") === "routine" && routineTag) tagIds.push(routineTag.id);
 
     submit.disabled = true;
     errorBox.textContent = "";
@@ -498,12 +482,12 @@ function openTaskDialog(task = null) {
       } else {
         const repeat = data.get("repeat");
         if (repeat === "none") {
-          await api("/tasks", { method: "POST", body: { title, day, tag_ids: tagIds } });
+          await api("/tasks", { method: "POST", body: { space_id: state.space, title, day, tag_ids: tagIds } });
         } else {
           const weekdays = repeat === "daily" ? [0, 1, 2, 3, 4, 5, 6] : repeat === "weekdays" ? [0, 1, 2, 3, 4] : data.getAll("wd").map(Number);
           if (!weekdays.length) throw new Error("Escolhe pelo menos um dia da semana.");
           const until = addDays(day, Number(data.get("weeks")) * 7 - 1);
-          await api("/tasks/repeat", { method: "POST", body: { title, day, tag_ids: tagIds, weekdays, until } });
+          await api("/tasks/repeat", { method: "POST", body: { space_id: state.space, title, day, tag_ids: tagIds, weekdays, until } });
         }
         state.day = day; // salta para o dia da nova tarefa, para a veres logo
         state.month = day.slice(0, 7);
@@ -535,6 +519,109 @@ async function removeTask(task, editDialog) {
   await run(() => api(`/tasks/${task.id}?scope=${choice}`, { method: "DELETE" }), "Não consegui eliminar a tarefa.");
 }
 
+// ---------- perfil e partilha ----------
+// Mete os espaços no seletor e abre `preferred` (ou o primeiro, se já não o vir).
+async function refreshSpaces(preferred) {
+  const spaces = await api("/spaces");
+  $("#space").replaceChildren(...spaces.map((space) => h("option", { value: space.id }, space.name)));
+  const id = (spaces.find((space) => space.id === preferred) || spaces[0]).id;
+  $("#space").value = id;
+  if (id !== state.space) await openSpace(id);
+  return spaces;
+}
+
+async function openProfile() {
+  const { dialog, body } = dialogShell("Perfil");
+  const errorBox = h("p", { class: "error", role: "alert" });
+  const list = h("div", { class: "dlg-body", style: "padding:0" });
+  const me = await currentUser();
+
+  // Corre uma alteração, mostra o erro aqui dentro e volta a desenhar.
+  const change = async (action) => {
+    errorBox.textContent = "";
+    try {
+      await action();
+      await draw();
+    } catch (error) {
+      errorBox.textContent = error.message;
+    }
+  };
+
+  const textForm = (label, placeholder, type, button, onSubmit) => {
+    const input = h("input", { type, placeholder, required: true, "aria-label": label });
+    return h(
+      "form",
+      { class: "row nw", onsubmit: (event) => { event.preventDefault(); change(() => onSubmit(input.value)); } },
+      input,
+      h("button", { type: "submit", class: "btn" }, button),
+    );
+  };
+
+  async function spaceBlock(space) {
+    const members = await api(`/spaces/${space.id}/members`);
+    const remove = (member) => async () => {
+      const mine = member.id === me.id;
+      const answer = await ask(
+        mine ? "Sair do espaço" : "Remover pessoa",
+        mine ? `Deixas de ver as tarefas de “${space.name}”.` : `${member.email} deixa de ver “${space.name}”.`,
+        [["yes", mine ? "Sair" : "Remover", "danger"], ["no", "Cancelar"]],
+      );
+      if (answer !== "yes") return;
+      await change(async () => {
+        await api(`/spaces/${space.id}/members/${member.id}`, { method: "DELETE" });
+        await refreshSpaces(state.space);
+      });
+    };
+    return h(
+      "div",
+      { class: "field" },
+      h("b", {}, space.name),
+      h(
+        "ul",
+        { class: "members" },
+        ...members.map((member) =>
+          h(
+            "li",
+            {},
+            h("span", {}, member.id === me.id ? `${member.email} (tu)` : member.email),
+            members.length > 1 ? h("button", { type: "button", class: "btn", onclick: remove(member) }, member.id === me.id ? "sair" : "remover") : null,
+          ),
+        ),
+      ),
+      textForm(`Email a juntar a ${space.name}`, "email da pessoa", "email", "Juntar", (email) =>
+        api(`/spaces/${space.id}/members`, { method: "POST", body: { email } }),
+      ),
+    );
+  }
+
+  async function draw() {
+    const spaces = await api("/spaces");
+    const shared = spaces.filter((space) => space.kind === "shared");
+    const blocks = await Promise.all(shared.map(spaceBlock));
+    list.replaceChildren(
+      ...blocks,
+      h(
+        "div",
+        { class: "field" },
+        "Novo espaço partilhado",
+        textForm("Nome do novo espaço", "ex.: Casa", "text", "Criar", async (name) => {
+          const space = await api("/spaces", { method: "POST", body: { name } });
+          await refreshSpaces(space.id);
+        }),
+      ),
+    );
+  }
+
+  body.append(
+    h("p", { class: "mut" }, me.email),
+    list,
+    errorBox,
+    h("button", { type: "button", class: "btn", onclick: signOut }, "Terminar sessão"),
+  );
+  dialog.showModal();
+  await change(async () => {});
+}
+
 // ---------- arranque ----------
 $("#new-btn").addEventListener("click", () => openTaskDialog());
 $("#fab").addEventListener("click", () => openTaskDialog());
@@ -542,5 +629,27 @@ $("#cal-prev").addEventListener("click", () => shiftMonth(-1));
 $("#cal-next").addEventListener("click", () => shiftMonth(1));
 $("#cal-today").addEventListener("click", () => selectDay(today()));
 
+$("#profile").addEventListener("click", openProfile);
+$("#space").addEventListener("change", (event) => openSpace(Number(event.target.value)));
+
+async function openSpace(id) {
+  state.space = id;
+  state.tasks = []; // nunca mostrar as tarefas do espaço anterior
+  state.tags = [];
+  localStorage.setItem("space", id); // só para reabrir no mesmo sítio
+  render();
+  await loadTags();
+  await load();
+}
+
 render();
-loadTags().then(load);
+startAuth(async () => {
+  try {
+    // O primeiro pedido vem sozinho: é ele que cria a pessoa na base de dados.
+    const saved = Number(localStorage.getItem("space"));
+    await refreshSpaces(saved);
+  } catch (error) {
+    toast(error.message);
+    document.body.classList.remove("signed-out"); // para o "perfil" (terminar sessão) ficar à vista
+  }
+});

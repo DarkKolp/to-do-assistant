@@ -5,13 +5,28 @@
     <!-- Sem esta linha, o telemóvel mostra a página minúscula, como se fosse um ecrã de computador. -->
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <title>To-do assistant</title>
+    <title>Prumo</title>
     <link rel="stylesheet" href="style.css" />
   </head>
-  <body>
+  <body class="signed-out">
+    <section class="card login" id="login" aria-labelledby="login-title" hidden>
+      <h2 id="login-title">Entrar no Prumo</h2>
+      <form id="login-form" class="dlg-body">
+        <label class="field" id="email-field">Email<input id="email" type="email" autocomplete="username" required /></label>
+        <label class="field">Password<input id="password" type="password" autocomplete="current-password" required /></label>
+        <button type="submit" class="btn pri">Continuar</button>
+        <button type="button" class="btn" id="forgot">Esqueci-me da password</button>
+      </form>
+      <p class="error" id="login-message" role="alert"></p>
+    </section>
+
     <header class="topbar">
-      <h1 class="brand">to-do assistant</h1>
-      <button type="button" class="btn pri" id="new-btn">+ nova</button>
+      <h1 class="brand">Prumo</h1>
+      <div class="row nw">
+        <select id="space" aria-label="Espaço"></select>
+        <button type="button" class="btn pri" id="new-btn">+ nova</button>
+        <button type="button" class="btn" id="profile">perfil</button>
+      </div>
     </header>
 
     <main>
@@ -25,14 +40,6 @@
           <div class="bars" id="bars"></div>
         </div>
         <div class="week" id="week"></div>
-      </section>
-
-      <section class="card routines" aria-labelledby="routines-h">
-        <div class="head">
-          <h2 id="routines-h">Rotinas</h2>
-          <span class="tag" id="routines-count"></span>
-        </div>
-        <ul class="list" id="routines-list"></ul>
       </section>
 
       <section class="card tasks" aria-labelledby="tasks-h">
@@ -69,10 +76,12 @@
       </section>
     </main>
 
-    <button type="button" class="fab" id="fab" aria-label="Nova tarefa ou rotina">+</button>
+    <button type="button" class="fab" id="fab" aria-label="Nova tarefa">+</button>
     <div id="toasts" aria-live="polite"></div>
 
     <!-- defer: o script só corre depois de a página estar toda carregada. -->
+    <script src="supabase.js" defer></script>
+    <script src="auth.js" defer></script>
     <script src="app.js" defer></script>
   </body>
 </html>

@@ -1,9 +1,13 @@
+import uuid
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
+from app import services
+from app.auth import current_user
 from app.config import settings
 from app.db import get_session
 from app.main import app
@@ -31,7 +35,10 @@ def engine():
     engine = create_engine(TEST_URL)
     # A base de testes é descartável: recomeça sempre do zero, por isso uma coluna
     # nova no modelo aparece logo aqui, sem migrações.
-    Base.metadata.drop_all(engine)
+    # Apaga o schema inteiro: também leva tabelas que já não existem no modelo.
+    with engine.begin() as conn:
+        conn.execute(text("drop schema public cascade"))
+        conn.execute(text("create schema public"))
     Base.metadata.create_all(engine)
     yield engine
     engine.dispose()
@@ -48,9 +55,27 @@ def session(engine):
         conn.execute(text(f"truncate {tables} restart identity cascade"))
 
 
+@pytest.fixture(autouse=True)
+def _settings(monkeypatch):
+    # Os testes não dependem do que está no teu .env.
+    monkeypatch.setattr(settings, "supabase_url", "https://teste.supabase.co")
+
+
 @pytest.fixture
-def client(session):
-    # A API passa a usar a sessão da base de testes em vez da base real.
+def alice(session):
+    return services.ensure_user(session, uuid.uuid4(), "alice@example.com")
+
+
+@pytest.fixture
+def space_id(session, alice):
+    """O espaço "Pessoal" da alice."""
+    return services.list_spaces(session, alice.id)[0].id
+
+
+@pytest.fixture
+def client(session, alice):
+    # A API passa a usar a sessão da base de testes, com a alice já "autenticada".
     app.dependency_overrides[get_session] = lambda: session
+    app.dependency_overrides[current_user] = lambda: alice
     yield TestClient(app)
     app.dependency_overrides.clear()

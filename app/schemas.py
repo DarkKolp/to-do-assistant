@@ -1,19 +1,42 @@
+import uuid
 from datetime import date
 
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    computed_field,
-    field_validator,
-)
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.services import ROUTINE_TAG
+
+class SpaceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    kind: str
+
+
+class SpaceCreate(BaseModel):
+    """Um espaço partilhado novo (o "Pessoal" é criado sozinho)."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=40)
+
+
+class MemberAdd(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    email: str = Field(min_length=3, max_length=254)
+
+
+class MemberOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: str | None
 
 
 class TagCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
+    space_id: int
     name: str = Field(min_length=1, max_length=40)
     description: str | None = None
 
@@ -31,6 +54,7 @@ class TaskCreate(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
+    space_id: int
     title: str = Field(min_length=1)
     day: date
     tag_ids: list[int] = []
@@ -68,13 +92,9 @@ class TaskOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    space_id: int
     title: str
     day: date
     done: bool
     series_id: str | None
     tags: list[TagOut]
-
-    @computed_field
-    @property
-    def is_routine(self) -> bool:
-        return any(tag.name == ROUTINE_TAG for tag in self.tags)

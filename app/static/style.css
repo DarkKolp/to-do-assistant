@@ -12,7 +12,7 @@
   --mut: light-dark(#66645f, #a09e99);
   --acc: light-dark(#1f1f1f, #efeeeb);
   --on: light-dark(#ffffff, #141415);
-  --org: #ea7a32; /* laranja: tudo o que é rotina */
+  --org: #ea7a32; /* laranja: foco do teclado e o dia de hoje */
   --danger: light-dark(#b3321f, #ff8a78);
   --glass: light-dark(#f8f7f5b8, #1b1b1db8);
   --sh: 0 1px 2px light-dark(#0000000a, #00000050), 0 8px 28px light-dark(#0000000d, #00000040);
@@ -188,19 +188,8 @@ main {
   grid-column: 1 / -1;
 }
 
-.routines {
-  grid-column: span 5;
-}
-
 .tasks {
-  grid-column: span 7;
-}
-
-@media (max-width: 860px) {
-  .routines,
-  .tasks {
-    grid-column: 1 / -1;
-  }
+  grid-column: 1 / -1;
 }
 
 .head {
@@ -292,10 +281,6 @@ main {
   background: var(--acc);
   border-radius: 99px;
   transition: width 0.5s var(--ease);
-}
-
-.bar.org i {
-  background: var(--org);
 }
 
 .week {
@@ -436,12 +421,6 @@ main {
   color: var(--on);
 }
 
-.routines .ck[aria-pressed="true"] span {
-  background: var(--org);
-  border-color: var(--org);
-  color: #1f1f1f;
-}
-
 .move {
   flex: none;
   min-height: 36px;
@@ -533,17 +512,9 @@ main {
   opacity: 0.55;
 }
 
-.dot.routine {
-  border-color: var(--org);
-}
-
 .dot.done {
   background: currentColor;
   opacity: 1;
-}
-
-.dot.routine.done {
-  background: var(--org);
 }
 
 @media (min-width: 760px) {
@@ -630,12 +601,6 @@ dialog::backdrop {
   outline-offset: 2px;
 }
 
-/* Rotina é laranja em todo o lado: botão, caixa de conclusão, barra e pontos. */
-.chips.kind .chip.routine:has(input:checked) {
-  background: var(--org);
-  color: #1f1f1f;
-}
-
 .error {
   color: var(--danger);
   font-size: 14px;
@@ -706,4 +671,51 @@ dialog::backdrop {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* ---------- login ---------- */
+
+.login {
+  max-width: 380px;
+  margin: 0 auto;
+}
+
+.login .dlg-body {
+  padding: 14px 0 8px;
+}
+
+body.signed-out .topbar,
+body.signed-out main,
+body.signed-out .fab {
+  display: none;
+}
+
+.topbar select {
+  width: auto;
+}
+
+@media (max-width: 420px) {
+  .topbar {
+    padding-left: 12px;
+  }
+
+  .topbar .btn {
+    padding: 0 10px;
+  }
+}
+
+/* ---------- perfil ---------- */
+
+.members {
+  list-style: none;
+  color: var(--fg);
+}
+
+.members li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
 }
