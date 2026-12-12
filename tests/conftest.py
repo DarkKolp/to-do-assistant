@@ -29,6 +29,9 @@ def engine():
     admin.dispose()
 
     engine = create_engine(TEST_URL)
+    # A base de testes é descartável: recomeça sempre do zero, por isso uma coluna
+    # nova no modelo aparece logo aqui, sem migrações.
+    Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     yield engine
     engine.dispose()

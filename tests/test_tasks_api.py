@@ -2,7 +2,15 @@ def test_create_task(client):
     response = client.post("/tasks", json={"title": "A", "day": "2026-12-11"})
 
     assert response.status_code == 201
-    assert response.json() == {"id": 1, "title": "A", "day": "2026-12-11", "done": False}
+    assert response.json() == {
+        "id": 1,
+        "title": "A",
+        "day": "2026-12-11",
+        "done": False,
+        "series_id": None,
+        "tags": [],
+        "is_routine": False,
+    }
 
 
 def test_create_task_rejects_empty_title(client):

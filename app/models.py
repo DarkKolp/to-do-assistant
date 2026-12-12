@@ -24,6 +24,8 @@ class Task(Base):
     title: Mapped[str]
     day: Mapped[date]
     done: Mapped[bool] = mapped_column(default=False)
+    # Tarefas criadas juntas por "repetir" partilham o mesmo series_id (None = tarefa avulsa).
+    series_id: Mapped[str | None] = mapped_column(index=True)
 
     tags: Mapped[list["Tag"]] = relationship(
         secondary=task_tags, back_populates="tasks"
