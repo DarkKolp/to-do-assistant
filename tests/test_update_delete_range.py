@@ -1,4 +1,6 @@
-from datetime import date
+from datetime import date, timedelta
+
+import pytest
 
 from app import services
 
@@ -30,6 +32,21 @@ def test_list_between_needs_both_ends_and_a_valid_range(client):
     assert bad.status_code == 422
     too_long = client.get("/tasks", params={"start": "2020-01-01", "end": "2026-12-14"})
     assert too_long.status_code == 422
+
+
+def test_list_between_service_enforces_the_range_rules(session):
+    # A regra vive no serviço: quem o chama sem passar pela API (o agente) também a cumpre.
+    with pytest.raises(ValueError):
+        services.list_tasks_between(session, date(2026, 12, 20), date(2026, 12, 14))
+    start = date(2026, 1, 1)
+    with pytest.raises(ValueError):
+        services.list_tasks_between(
+            session, start, start + timedelta(days=services.MAX_RANGE_DAYS + 1)
+        )
+    at_limit = services.list_tasks_between(
+        session, start, start + timedelta(days=services.MAX_RANGE_DAYS)
+    )
+    assert at_limit == []
 
 
 # ---------- editar ----------

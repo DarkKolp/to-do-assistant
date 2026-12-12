@@ -8,6 +8,8 @@ from app.models import Tag, Task
 # Uma tarefa é uma "rotina" se tiver a tag com este nome. Não há tabela de rotinas.
 ROUTINE_TAG = "rotina"
 MAX_REPEAT_DAYS = 366
+# Maior intervalo que se pode listar de uma vez (a página pede no máximo um mês ou uma semana).
+MAX_RANGE_DAYS = 400
 
 
 class UnknownTagError(ValueError):
@@ -88,6 +90,10 @@ def list_tasks_by_day(session, day):
 
 def list_tasks_between(session, start, end):
     """Todas as tarefas de `start` a `end`, inclusive (para a semana e o calendário)."""
+    if end < start:
+        raise ValueError("'end' must not be before 'start'")
+    if (end - start).days > MAX_RANGE_DAYS:
+        raise ValueError(f"A range can span at most {MAX_RANGE_DAYS} days")
     tasks = (
         select(Task)
         .where(Task.day >= start, Task.day <= end)

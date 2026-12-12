@@ -21,7 +21,6 @@ app = FastAPI()
 
 # "one": só esta tarefa. "following": esta e as seguintes da mesma série (repetição).
 Scope = Literal["one", "following"]
-MAX_RANGE_DAYS = 400
 
 
 @app.get("/health")
@@ -57,9 +56,10 @@ def list_tasks(
     if day is not None:
         return services.list_tasks_by_day(session, day)
     if start is not None and end is not None:
-        if end < start or (end - start).days > MAX_RANGE_DAYS:
-            raise HTTPException(status_code=422, detail="Invalid date range")
-        return services.list_tasks_between(session, start, end)
+        try:
+            return services.list_tasks_between(session, start, end)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error))
     raise HTTPException(
         status_code=422, detail="Use 'day', or both 'start' and 'end'"
     )
