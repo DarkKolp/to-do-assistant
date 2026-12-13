@@ -1,5 +1,6 @@
 """current_user a sério: tokens assinados por uma chave de teste, sem rede."""
 
+import re
 import time
 import uuid
 
@@ -68,12 +69,12 @@ def test_every_data_endpoint_needs_a_token(api):
         if path in public:
             continue
         for method in operations:
-            url = path.replace("{task_id}", "1").replace("{space_id}", "1").replace(
-                "{member_id}", str(uuid.uuid4())
+            url = re.sub(
+                r"\{\w+_id\}", "1", path.replace("{member_id}", str(uuid.uuid4()))
             )
             assert api.request(method, url, json={}).status_code == 401, (method, url)
             checked += 1
-    assert checked == 14
+    assert checked == 33
 
 
 def test_without_supabase_configured_the_api_is_closed(api, monkeypatch):

@@ -145,3 +145,72 @@ def test_first_user_inherits_the_space_left_by_the_migration(session):
 
     assert [s.id for s in services.list_spaces(session, first.id)] == [orphan.id]
     assert [s.id for s in services.list_spaces(session, second.id)] != [orphan.id]
+
+
+# ---------- rotinas e Casa: as mesmas regras ----------
+
+
+@pytest.fixture
+def owned(session, alice, space_id):
+    """Uma coisa de cada tipo, todas da alice."""
+    routine = services.create_routine(session, alice.id, space_id, "Manhã")
+    habit = services.create_routine(session, alice.id, space_id, "Água", target=8)
+    item = services.add_shopping_item(session, alice.id, space_id, "Leite")
+    recipe = services.create_recipe(session, alice.id, space_id, "Sopa")
+    meal = services.set_meal(session, alice.id, space_id, DAY, "lunch", text="Sopa")
+    return {"routine": routine.id, "habit": habit.id, "item": item.id, "recipe": recipe.id, "meal": meal.id}
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda s, u, space, o: services.list_routines(s, u, space, DAY),
+        lambda s, u, space, o: services.create_routine(s, u, space, "X"),
+        lambda s, u, space, o: services.update_routine(s, u, o["routine"], name="X"),
+        lambda s, u, space, o: services.delete_routine(s, u, o["routine"]),
+        lambda s, u, space, o: services.add_routine_step(s, u, o["routine"], "X", DAY, DAY),
+        lambda s, u, space, o: services.add_to_count(s, u, o["habit"], DAY, 1),
+        lambda s, u, space, o: services.list_shopping(s, u, space),
+        lambda s, u, space, o: services.add_shopping_item(s, u, space, "X"),
+        lambda s, u, space, o: services.update_shopping_item(s, u, o["item"], bought=True),
+        lambda s, u, space, o: services.delete_shopping_item(s, u, o["item"]),
+        lambda s, u, space, o: services.clear_bought(s, u, space),
+        lambda s, u, space, o: services.list_recipes(s, u, space),
+        lambda s, u, space, o: services.create_recipe(s, u, space, "X"),
+        lambda s, u, space, o: services.update_recipe(s, u, o["recipe"], "X"),
+        lambda s, u, space, o: services.delete_recipe(s, u, o["recipe"]),
+        lambda s, u, space, o: services.list_meal_plan(s, u, space, DAY, DAY),
+        lambda s, u, space, o: services.set_meal(s, u, space, DAY, "dinner", text="X"),
+        lambda s, u, space, o: services.delete_meal(s, u, o["meal"]),
+        lambda s, u, space, o: services.missing_for_menu(s, u, space, DAY, DAY),
+    ],
+    ids=[
+        "list_routines",
+        "create_routine",
+        "update_routine",
+        "delete_routine",
+        "add_routine_step",
+        "add_to_count",
+        "list_shopping",
+        "add_shopping_item",
+        "update_shopping_item",
+        "delete_shopping_item",
+        "clear_bought",
+        "list_recipes",
+        "create_recipe",
+        "update_recipe",
+        "delete_recipe",
+        "list_meal_plan",
+        "set_meal",
+        "delete_meal",
+        "missing_for_menu",
+    ],
+)
+def test_non_member_is_refused_on_routines_and_home(session, alice, bob, space_id, owned, call):
+    with pytest.raises(services.NotMemberError):
+        call(session, bob.id, space_id, owned)
+
+    assert [r.name for r in services.list_routines(session, alice.id, space_id, DAY)] == ["Manhã", "Água"]
+    assert [i.bought for i in services.list_shopping(session, alice.id, space_id)] == [False]
+    assert [r.name for r in services.list_recipes(session, alice.id, space_id)] == ["Sopa"]
+    assert len(services.list_meal_plan(session, alice.id, space_id, DAY, DAY)) == 1

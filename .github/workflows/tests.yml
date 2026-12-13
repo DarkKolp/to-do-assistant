@@ -1,0 +1,43 @@
+# Corre os testes a cada push e pull request, num Postgres só para o job.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+
+    services:
+      # O mesmo Postgres do compose.yaml. Os testes criam a base "<nome>_test" dentro dele.
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_USER: prumo
+          POSTGRES_PASSWORD: prumo
+          POSTGRES_DB: prumo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U prumo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # No GitHub não há .env: a configuração vem daqui (só valores de teste, nada secreto).
+      DATABASE_URL: postgresql+psycopg://prumo:prumo@localhost:5432/prumo
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.13"
+
+      - name: Instalar dependências (as do uv.lock, sem as mudar)
+        run: uv sync --locked
+
+      - name: Testes
+        run: uv run pytest -q

@@ -1,7 +1,6 @@
 import uuid
 from datetime import date
 from pathlib import Path
-from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -14,8 +13,23 @@ from app.config import settings
 from app.db import get_session
 from app.models import User
 from app.schemas import (
+    CountChange,
+    CountOut,
+    MealOut,
+    MealSet,
     MemberAdd,
     MemberOut,
+    RecipeCreate,
+    RecipeOut,
+    RecipeSave,
+    RoutineCreate,
+    RoutineOut,
+    RoutineSaved,
+    RoutineStepCreate,
+    RoutineUpdate,
+    ShoppingItemCreate,
+    ShoppingItemOut,
+    ShoppingItemUpdate,
     SpaceCreate,
     SpaceOut,
     TagCreate,
@@ -25,17 +39,29 @@ from app.schemas import (
     TaskRepeat,
     TaskUpdate,
 )
+from app.services import Scope
 
 app = FastAPI()
-
-# "one": só esta tarefa. "following": esta e as seguintes da mesma série (repetição).
-Scope = Literal["one", "following"]
 
 
 @app.exception_handler(services.NotMemberError)
 def not_member(request: Request, error: services.NotMemberError):
     # 404 e não 403: quem não é membro nem fica a saber se aquilo existe.
     return JSONResponse(status_code=404, content={"detail": "Not found"})
+
+
+@app.exception_handler(ValueError)
+def invalid_value(request: Request, error: ValueError):
+    # Os serviços recusam pedidos inválidos com ValueError (inclui UnknownTagError):
+    # para quem chama a API isso é um 422, com a explicação do serviço.
+    return JSONResponse(status_code=422, content={"detail": str(error)})
+
+
+def found(value, what="Not found"):
+    """Os serviços devolvem None/False quando a coisa não existe: aqui isso vira 404."""
+    if value is None or value is False:
+        raise HTTPException(status_code=404, detail=what)
+    return value
 
 
 @app.get("/config")
@@ -79,10 +105,7 @@ def add_member(
     user: User = Depends(current_user),
     session: Session = Depends(get_session),
 ):
-    try:
-        return services.add_member(session, user.id, space_id, body.email)
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error))
+    return services.add_member(session, user.id, space_id, body.email)
 
 
 @app.delete("/spaces/{space_id}/members/{member_id}", status_code=204)
@@ -92,12 +115,7 @@ def remove_member(
     user: User = Depends(current_user),
     session: Session = Depends(get_session),
 ):
-    try:
-        removed = services.remove_member(session, user.id, space_id, member_id)
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error))
-    if not removed:
-        raise HTTPException(status_code=404, detail="Not found")
+    found(services.remove_member(session, user.id, space_id, member_id))
 
 
 @app.get("/health")
@@ -111,12 +129,9 @@ def create_task(
     user: User = Depends(current_user),
     session: Session = Depends(get_session),
 ):
-    try:
-        return services.create_task(
-            session, user.id, body.space_id, body.title, body.day, body.tag_ids
-        )
-    except services.UnknownTagError as error:
-        raise HTTPException(status_code=422, detail=str(error))
+    return services.create_task(
+        session, user.id, body.space_id, body.title, body.day, body.tag_ids, body.time
+    )
 
 
 @app.post("/tasks/repeat", response_model=list[TaskOut], status_code=201)
@@ -125,19 +140,17 @@ def create_repeating_tasks(
     user: User = Depends(current_user),
     session: Session = Depends(get_session),
 ):
-    try:
-        return services.create_repeating_tasks(
-            session,
-            user.id,
-            body.space_id,
-            body.title,
-            body.day,
-            body.weekdays,
-            body.until,
-            body.tag_ids,
-        )
-    except ValueError as error:  # inclui UnknownTagError
-        raise HTTPException(status_code=422, detail=str(error))
+    return services.create_repeating_tasks(
+        session,
+        user.id,
+        body.space_id,
+        body.title,
+        body.day,
+        body.weekdays,
+        body.until,
+        body.tag_ids,
+        body.time,
+    )
 
 
 @app.get("/tasks", response_model=list[TaskOut])
@@ -152,10 +165,7 @@ def list_tasks(
     if day is not None:
         return services.list_tasks_by_day(session, user.id, space_id, day)
     if start is not None and end is not None:
-        try:
-            return services.list_tasks_between(session, user.id, space_id, start, end)
-        except ValueError as error:
-            raise HTTPException(status_code=422, detail=str(error))
+        return services.list_tasks_between(session, user.id, space_id, start, end)
     raise HTTPException(
         status_code=422, detail="Use 'day', or both 'start' and 'end'"
     )
@@ -169,15 +179,10 @@ def update_task(
     user: User = Depends(current_user),
     session: Session = Depends(get_session),
 ):
-    try:
-        task = services.update_task(
-            session, user.id, task_id, scope=scope, **body.model_dump(exclude_unset=True)
-        )
-    except services.UnknownTagError as error:
-        raise HTTPException(status_code=422, detail=str(error))
-    if task is None:
-        raise HTTPException(status_code=404, detail="Task not found")
-    return task
+    task = services.update_task(
+        session, user.id, task_id, scope=scope, **body.model_dump(exclude_unset=True)
+    )
+    return found(task, "Task not found")
 
 
 @app.delete("/tasks/{task_id}", status_code=204)
@@ -233,6 +238,227 @@ def create_tag(
     return services.get_or_create_tag(
         session, user.id, body.space_id, body.name, body.description
     )
+
+
+# ---------- rotinas e hábitos ----------
+
+
+@app.get("/routines", response_model=list[RoutineOut])
+def list_routines(
+    space_id: int,
+    day: date,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    """As rotinas com o progresso de `day` (ou da semana dele, nas semanais)."""
+    return services.list_routines(session, user.id, space_id, day)
+
+
+@app.post("/routines", response_model=RoutineSaved, status_code=201)
+def create_routine(
+    body: RoutineCreate,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    return services.create_routine(session, user.id, **body.model_dump())
+
+
+@app.patch("/routines/{routine_id}", response_model=RoutineSaved)
+def update_routine(
+    routine_id: int,
+    body: RoutineUpdate,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    routine = services.update_routine(
+        session, user.id, routine_id, **body.model_dump(exclude_unset=True)
+    )
+    return found(routine, "Routine not found")
+
+
+@app.delete("/routines/{routine_id}", status_code=204)
+def delete_routine(
+    routine_id: int,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    found(services.delete_routine(session, user.id, routine_id), "Routine not found")
+
+
+@app.post("/routines/{routine_id}/steps", response_model=list[TaskOut], status_code=201)
+def add_routine_step(
+    routine_id: int,
+    body: RoutineStepCreate,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    tasks = services.add_routine_step(session, user.id, routine_id, **body.model_dump())
+    return found(tasks, "Routine not found")
+
+
+@app.post("/routines/{routine_id}/count", response_model=CountOut)
+def change_count(
+    routine_id: int,
+    body: CountChange,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    count = services.add_to_count(session, user.id, routine_id, body.day, body.delta)
+    return {"day": body.day, "count": found(count, "Routine not found")}
+
+
+# ---------- Casa: lista de compras ----------
+
+
+@app.get("/shopping", response_model=list[ShoppingItemOut])
+def list_shopping(
+    space_id: int,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    return services.list_shopping(session, user.id, space_id)
+
+
+@app.post("/shopping", response_model=ShoppingItemOut, status_code=201)
+def add_shopping_item(
+    body: ShoppingItemCreate,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    return services.add_shopping_item(
+        session, user.id, body.space_id, body.name, body.quantity
+    )
+
+
+# Antes de /shopping/{item_id}: senão "clear-bought" era lido como um id.
+@app.post("/shopping/clear-bought")
+def clear_bought(
+    space_id: int,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    return {"deleted": services.clear_bought(session, user.id, space_id)}
+
+
+@app.patch("/shopping/{item_id}", response_model=ShoppingItemOut)
+def update_shopping_item(
+    item_id: int,
+    body: ShoppingItemUpdate,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    item = services.update_shopping_item(
+        session, user.id, item_id, **body.model_dump(exclude_unset=True)
+    )
+    return found(item, "Item not found")
+
+
+@app.delete("/shopping/{item_id}", status_code=204)
+def delete_shopping_item(
+    item_id: int,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    found(services.delete_shopping_item(session, user.id, item_id), "Item not found")
+
+
+# ---------- Casa: receitas ----------
+
+
+@app.get("/recipes", response_model=list[RecipeOut])
+def list_recipes(
+    space_id: int,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    return services.list_recipes(session, user.id, space_id)
+
+
+@app.post("/recipes", response_model=RecipeOut, status_code=201)
+def create_recipe(
+    body: RecipeCreate,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    return services.create_recipe(
+        session,
+        user.id,
+        body.space_id,
+        body.name,
+        [(i.name, i.quantity) for i in body.ingredients],
+        body.instructions,
+    )
+
+
+@app.put("/recipes/{recipe_id}", response_model=RecipeOut)
+def update_recipe(
+    recipe_id: int,
+    body: RecipeSave,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    recipe = services.update_recipe(
+        session,
+        user.id,
+        recipe_id,
+        body.name,
+        [(i.name, i.quantity) for i in body.ingredients],
+        body.instructions,
+    )
+    return found(recipe, "Recipe not found")
+
+
+@app.delete("/recipes/{recipe_id}", status_code=204)
+def delete_recipe(
+    recipe_id: int,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    found(services.delete_recipe(session, user.id, recipe_id), "Recipe not found")
+
+
+# ---------- Casa: ementa ----------
+
+
+@app.get("/meal-plan", response_model=list[MealOut])
+def list_meal_plan(
+    space_id: int,
+    start: date,
+    end: date,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    return services.list_meal_plan(session, user.id, space_id, start, end)
+
+
+@app.get("/meal-plan/missing", response_model=list[str])
+def missing_for_menu(
+    space_id: int,
+    start: date,
+    end: date,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    """O alerta: produtos por comprar que fazem falta às receitas da ementa."""
+    return services.missing_for_menu(session, user.id, space_id, start, end)
+
+
+@app.put("/meal-plan", response_model=MealOut)
+def set_meal(
+    body: MealSet,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    return services.set_meal(session, user.id, **body.model_dump())
+
+
+@app.delete("/meal-plan/{entry_id}", status_code=204)
+def delete_meal(
+    entry_id: int,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    found(services.delete_meal(session, user.id, entry_id), "Meal not found")
 
 
 # Tem de ser a ÚLTIMA linha: o mount em "/" apanha todos os caminhos que ainda

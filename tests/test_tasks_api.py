@@ -7,8 +7,10 @@ def test_create_task(client, space_id):
         "space_id": space_id,
         "title": "A",
         "day": "2026-12-11",
+        "time": None,
         "done": False,
         "series_id": None,
+        "routine_id": None,
         "tags": [],
     }
 

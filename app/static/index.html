@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="pt">
+<html lang="pt-PT">
   <head>
     <meta charset="utf-8" />
     <!-- Sem esta linha, o telemóvel mostra a página minúscula, como se fosse um ecrã de computador. -->
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="dark light" />
     <title>Prumo</title>
     <link rel="stylesheet" href="style.css" />
   </head>
@@ -20,63 +20,231 @@
       <p class="error" id="login-message" role="alert"></p>
     </section>
 
-    <header class="topbar">
-      <h1 class="brand">Prumo</h1>
-      <div class="row nw">
-        <select id="space" aria-label="Espaço"></select>
-        <button type="button" class="btn pri" id="new-btn">+ nova</button>
-        <button type="button" class="btn" id="profile">perfil</button>
-      </div>
-    </header>
+    <div class="shell">
+      <!-- Um só bloco para os dois ecrãs: no telemóvel é a barra de cima + os separadores
+           de baixo; no computador é a barra lateral. Quem decide é o CSS. -->
+      <header class="side">
+        <b class="brand">Prumo</b>
+        <nav class="seg" id="spaces" aria-label="Espaço"></nav>
+        <nav class="modules" id="modules" aria-label="Módulos">
+          <a href="#inicio" data-view="inicio">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h14V10" /></svg>Início
+          </a>
+          <a href="#tarefas" data-view="tarefas">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17" /></svg>Tarefas
+          </a>
+          <a href="#rotinas" data-view="rotinas">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-14 5M4 12a8 8 0 0 1 14-5M18 3v4h-4M6 21v-4h4" /></svg>Rotinas
+          </a>
+          <a href="#calendario" data-view="calendario">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>Calendário
+          </a>
+          <a href="#compras" data-view="compras">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.5 11h11L21 8H6.5" /><circle cx="9" cy="19" r="1.5" /><circle cx="17" cy="19" r="1.5" /></svg>Compras
+          </a>
+          <a href="#ementa" data-view="ementa">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v8a2 2 0 0 0 2 2v8M11 3v8M7 7h4M17 3c-2 2-2 6 0 8v10" /></svg>Ementa
+          </a>
+        </nav>
+        <button type="button" class="profile" id="profile" aria-label="Perfil">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4-6 8-6s7 2 8 6" /></svg><span>Perfil</span>
+        </button>
+      </header>
 
-    <main>
-      <section class="card hero" aria-label="Resumo do dia">
-        <div class="hero-top">
-          <div>
-            <p class="mut" id="greeting"></p>
-            <h2 id="day-title"></h2>
-            <p class="mut" id="day-sub"></p>
+      <main>
+        <!-- ---------- Início ---------- -->
+        <section class="view" id="view-inicio" aria-labelledby="home-title">
+          <div class="page-head">
+            <h1 id="home-title"></h1>
+            <p class="mut" id="home-sub"></p>
           </div>
-          <div class="bars" id="bars"></div>
-        </div>
-        <div class="week" id="week"></div>
-      </section>
+          <div class="home-grid">
+            <section class="card" id="goals" aria-labelledby="goals-h">
+              <div class="card-head">
+                <h2 id="goals-h">Metas de hoje</h2>
+                <span class="mut small" id="goals-pct"></span>
+              </div>
+              <div class="rings" id="rings"></div>
+            </section>
 
-      <section class="card tasks" aria-labelledby="tasks-h">
-        <div class="head">
-          <h2 id="tasks-h">Tarefas</h2>
-          <span class="tag" id="tasks-count"></span>
-        </div>
-        <form id="add-form">
-          <input
-            id="title"
-            type="text"
-            placeholder="Nova tarefa…"
-            autocomplete="off"
-            maxlength="200"
-            required
-            aria-label="Título da nova tarefa"
-          />
-          <button type="submit" class="btn pri">Adicionar</button>
-        </form>
-        <ul class="list" id="tasks-list"></ul>
-      </section>
+            <section class="card" id="week-card" aria-labelledby="chart-h">
+              <div class="card-head">
+                <h2 id="chart-h">Esta semana</h2>
+                <span class="mut small" id="chart-sub"></span>
+              </div>
+              <div class="chart" id="chart" role="img"></div>
+            </section>
 
-      <section class="card calendar" aria-labelledby="cal-h">
-        <div class="head">
-          <h2 id="cal-h">Calendário</h2>
-          <div class="row">
-            <button type="button" class="icon" id="cal-prev" aria-label="Mês anterior">‹</button>
-            <b id="cal-title"></b>
-            <button type="button" class="icon" id="cal-next" aria-label="Mês seguinte">›</button>
-            <button type="button" class="btn" id="cal-today">hoje</button>
+            <section class="card" id="habits-card" aria-labelledby="habits-h" hidden>
+              <div class="card-head">
+                <h2 id="habits-h">Hábitos e rotinas</h2>
+                <a class="small" href="#rotinas">ver todos</a>
+              </div>
+              <div id="habit-grid"></div>
+            </section>
+
+            <!-- Só na Casa: o que há para comer hoje e o que falta comprar. -->
+            <section class="card" id="house-card" aria-labelledby="house-h">
+              <div class="card-head">
+                <h2 id="house-h">Hoje em casa</h2>
+              </div>
+              <div id="house-today"></div>
+            </section>
+
+            <section class="card wide" aria-labelledby="today-h">
+              <div class="card-head">
+                <h2 id="today-h">Tarefas de hoje</h2>
+                <span class="mut small" id="today-count"></span>
+              </div>
+              <!-- As rotinas de passos de hoje, resumidas; abrem ao tocar (só no Pessoal). -->
+              <ul class="list" id="today-routines" hidden></ul>
+              <ul class="list" id="today-list"></ul>
+              <a class="more" href="#tarefas">Ver todas as tarefas</a>
+            </section>
           </div>
-        </div>
-        <div class="cal" id="cal-grid"></div>
-      </section>
-    </main>
+        </section>
 
-    <button type="button" class="fab" id="fab" aria-label="Nova tarefa">+</button>
+        <!-- ---------- Tarefas ---------- -->
+        <section class="view" id="view-tarefas" aria-labelledby="tasks-title" hidden>
+          <div class="page-head">
+            <h1 id="tasks-title">Tarefas</h1>
+            <div class="stepper">
+              <button type="button" class="icon" id="week-prev" aria-label="Semana anterior">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+              </button>
+              <span id="tasks-month"></span>
+              <button type="button" class="icon" id="week-next" aria-label="Semana seguinte">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+              </button>
+              <button type="button" class="btn" id="week-today">Hoje</button>
+            </div>
+          </div>
+
+          <div class="card week" id="week" role="group" aria-label="Semana"></div>
+
+          <form class="card add" id="add-form">
+            <input id="title" type="text" autocomplete="off" maxlength="200" required />
+            <button type="button" class="icon" id="add-more" aria-label="Mais opções: dia, tags e repetição">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2.2" /><circle cx="10" cy="17" r="2.2" /></svg>
+            </button>
+            <button type="submit" class="btn pri">Adicionar</button>
+          </form>
+
+          <section class="card" aria-label="Tarefas do dia">
+            <p class="day-label mut" id="day-label"></p>
+            <h2 class="group mut" id="todo-h"></h2>
+            <ul class="list" id="todo-list"></ul>
+            <h2 class="group mut" id="done-h"></h2>
+            <ul class="list" id="done-list"></ul>
+          </section>
+        </section>
+
+        <!-- ---------- Rotinas (só no Pessoal) ---------- -->
+        <section class="view" id="view-rotinas" aria-labelledby="routines-title" hidden>
+          <div class="page-head">
+            <div>
+              <h1 id="routines-title">Rotinas</h1>
+              <p class="mut small" id="routines-sub"></p>
+            </div>
+            <button type="button" class="btn pri pill-btn" id="new-routine">+ Nova</button>
+          </div>
+          <div class="view" id="routines"></div>
+        </section>
+
+        <!-- ---------- Compras (só nos espaços partilhados) ---------- -->
+        <section class="view" id="view-compras" aria-labelledby="shopping-title" hidden>
+          <div class="page-head">
+            <h1 id="shopping-title">Compras</h1>
+            <span class="mut small" id="shopping-count"></span>
+          </div>
+          <form class="card add" id="shop-form">
+            <input id="shop-name" type="text" autocomplete="off" maxlength="80" placeholder="Juntar à lista…" aria-label="Juntar um produto à lista" required />
+            <button type="submit" class="btn pri">Juntar</button>
+          </form>
+          <div class="alert" id="menu-alert" role="status" hidden></div>
+          <section class="card" aria-label="Lista de compras">
+            <h2 class="group mut" id="buy-h"></h2>
+            <ul class="list" id="buy-list"></ul>
+            <div class="card-head group-head" id="bought-head" hidden>
+              <h2 class="group mut" id="bought-h"></h2>
+              <button type="button" class="btn link" id="clear-bought">Limpar comprados</button>
+            </div>
+            <ul class="list" id="bought-list"></ul>
+          </section>
+        </section>
+
+        <!-- ---------- Ementa e receitas (só nos espaços partilhados) ---------- -->
+        <section class="view" id="view-ementa" aria-labelledby="menu-title" hidden>
+          <div class="page-head">
+            <h1 id="menu-title">Ementa</h1>
+            <button type="button" class="btn pri pill-btn" id="new-recipe">+ Nova receita</button>
+          </div>
+          <div class="seg tabs-seg" role="group" aria-label="Ementa">
+            <button type="button" data-menu-tab="semana">Semana</button>
+            <button type="button" data-menu-tab="receitas">Receitas</button>
+          </div>
+
+          <div class="view" id="menu-week">
+            <div class="stepper menu-nav">
+              <button type="button" class="icon" id="menu-prev" aria-label="Semana anterior">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+              </button>
+              <b id="menu-range"></b>
+              <button type="button" class="icon" id="menu-next" aria-label="Semana seguinte">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+              </button>
+            </div>
+            <div class="menu-days" id="menu-days"></div>
+            <p class="mut small hint-line">Toca em “+ escolher” para pôr uma receita ou escrever um prato.</p>
+          </div>
+
+          <div class="view" id="menu-recipes" hidden>
+            <input id="recipe-search" type="search" placeholder="Procurar receitas ou ingredientes…" aria-label="Procurar receitas" />
+            <div class="recipe-grid" id="recipe-grid"></div>
+          </div>
+        </section>
+
+        <!-- ---------- Calendário (só no Pessoal: junta todos os espaços) ---------- -->
+        <section class="view" id="view-calendario" aria-labelledby="cal-title-h" hidden>
+          <div class="page-head">
+            <h1 id="cal-title-h">Calendário</h1>
+            <div class="seg small-seg" role="group" aria-label="Vista">
+              <button type="button" data-mode="month">Mês</button>
+              <button type="button" data-mode="week">Semana</button>
+            </div>
+          </div>
+
+          <div class="cal-layout">
+            <section class="card cal-card" aria-label="Calendário">
+              <div class="stepper cal-nav">
+                <button type="button" class="icon" id="cal-prev">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+                </button>
+                <b id="cal-title"></b>
+                <button type="button" class="icon" id="cal-next">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+                </button>
+                <button type="button" class="btn" id="cal-today">Hoje</button>
+              </div>
+              <div class="cal" id="cal-grid"></div>
+              <div class="legend mut" id="legend"></div>
+            </section>
+
+            <section class="card agenda" aria-labelledby="agenda-h">
+              <div class="card-head">
+                <h2 id="agenda-h"></h2>
+                <button type="button" class="btn" id="agenda-new">Nova</button>
+              </div>
+              <ul class="list" id="agenda-list"></ul>
+            </section>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <button type="button" class="agent" id="agent">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>Agente
+    </button>
     <div id="toasts" aria-live="polite"></div>
 
     <!-- defer: o script só corre depois de a página estar toda carregada. -->
