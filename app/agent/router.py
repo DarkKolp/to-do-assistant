@@ -61,13 +61,13 @@ def send_message(
     with langfuse.start_as_current_observation(
         name=f"agent:{name}", as_type="agent", input=messages
     ) as trace:
-        with propagate_attributes(user_id=str(user.id), tags=[name]):
+        # trace_name também nas chamadas ao modelo lá dentro: sem isto o painel
+        # do Langfuse conta-as como "Unknown".
+        with propagate_attributes(
+            user_id=str(user.id), tags=[name], trace_name=f"agent:{name}"
+        ):
             try:
                 reply = loop.run_agent(agent, messages, user, session)
-            except NotImplementedError:
-                raise HTTPException(
-                    status_code=501, detail="O agente ainda não responde (fase 5, passo 3)"
-                )
             except openai.APIError as error:
                 raise HTTPException(
                     status_code=502, detail=f"O modelo não respondeu: {error.message}"

@@ -58,8 +58,3 @@ def test_without_key_is_503(client, fake_agent, monkeypatch):
 def test_invalid_conversation_is_422(client, fake_agent, body):
     assert client.post(URL, json=body).status_code == 422
     assert fake_agent == []
-
-
-def test_loop_not_written_yet_is_501(client):
-    # Enquanto o run_agent não existir (fase 5, passo 3), a página recebe um 501 claro.
-    assert client.post(URL, json=HELLO).status_code == 501
