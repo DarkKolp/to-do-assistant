@@ -1326,14 +1326,83 @@ function openRecipeDialog(recipe = null) {
   dialog.showModal();
 }
 
-// O chat chega na fase do agente; por agora o botão só diz isso.
+// ---------- agente ----------
+// A conversa vive só nesta página (o servidor não a guarda nesta fase): em cada
+// mensagem vai inteira para a API. Fechar o painel não a apaga; "Nova conversa" sim.
+const AGENT = "personal"; // o nome em app/agent/agents.toml
+const MAX_MESSAGES = 50; // o mesmo limite da API
+const chat = { messages: [], busy: false, redraw: null };
+
 function openAgent() {
   const { dialog, body } = dialogShell("Agente");
-  body.append(
-    h("p", { class: "mut" }, `A ajudar em ${currentSpace()?.name ?? "Pessoal"}.`),
-    h("p", {}, "O agente ainda não responde. O chat chega numa próxima versão."),
+  dialog.classList.add("chat");
+  const log = h("div", { class: "chat-log", "aria-live": "polite" });
+  const errorBox = h("p", { class: "error", role: "alert" });
+  const input = h("textarea", { rows: 2, maxLength: 4000, placeholder: "Ex.: o que tenho para hoje?", "aria-label": "Mensagem para o agente" });
+  const send = h("button", { type: "submit", class: "btn pri" }, "Enviar");
+
+  const draw = () => {
+    log.replaceChildren(
+      ...(chat.messages.length
+        ? chat.messages.map((message) => h("p", { class: `bubble ${message.role}` }, message.content))
+        : [h("p", { class: "mut" }, "Posso ver, criar e concluir tarefas no Pessoal e na Casa.")]),
+      ...(chat.busy ? [h("p", { class: "bubble assistant typing" }, "A pensar…")] : []),
+    );
+    send.disabled = chat.busy;
+    log.scrollTop = log.scrollHeight;
+  };
+
+  const form = h(
+    "form",
+    {
+      class: "chat-form",
+      onsubmit: async (event) => {
+        event.preventDefault();
+        const text = input.value.trim();
+        if (!text || chat.busy) return;
+        errorBox.textContent = "";
+        chat.messages.push({ role: "user", content: text });
+        input.value = "";
+        chat.busy = true;
+        draw();
+        try {
+          const { reply } = await api(`/agent/${AGENT}/messages`, { method: "POST", body: { messages: chat.messages.slice(-MAX_MESSAGES) } });
+          chat.messages.push({ role: "assistant", content: reply });
+          load(); // o agente pode ter mexido nas tarefas: o ecrã por trás atualiza
+        } catch (error) {
+          // A mensagem não teve resposta: sai da conversa e volta para a caixa, para tentar outra vez.
+          chat.messages.pop();
+          if (!input.value) input.value = text;
+          errorBox.textContent = error.message;
+        }
+        chat.busy = false;
+        chat.redraw?.(); // o painel pode ter sido fechado e aberto entretanto
+      },
+    },
+    input,
+    h(
+      "div",
+      { class: "row end" },
+      h("button", { type: "button", class: "btn", onclick: () => { if (chat.busy) return; chat.messages = []; errorBox.textContent = ""; draw(); input.focus(); } }, "Nova conversa"),
+      send,
+    ),
   );
+  // Enter envia; Shift+Enter muda de linha.
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  body.append(log, errorBox, form);
+  chat.redraw = draw;
+  dialog.addEventListener("close", () => {
+    if (chat.redraw === draw) chat.redraw = null;
+  });
+  draw();
   dialog.showModal();
+  input.focus();
 }
 
 // ---------- tema ----------

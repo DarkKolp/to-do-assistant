@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from app import services
+from app.agent.router import router as agent_router
 from app.auth import current_user
 from app.config import settings
 from app.db import get_session
@@ -42,6 +43,7 @@ from app.schemas import (
 from app.services import Scope
 
 app = FastAPI()
+app.include_router(agent_router)
 
 
 @app.exception_handler(services.NotMemberError)

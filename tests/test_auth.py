@@ -74,7 +74,7 @@ def test_every_data_endpoint_needs_a_token(api):
             )
             assert api.request(method, url, json={}).status_code == 401, (method, url)
             checked += 1
-    assert checked == 33
+    assert checked == 34  # inclui o POST /agent/{name}/messages
 
 
 def test_without_supabase_configured_the_api_is_closed(api, monkeypatch):

@@ -1,4 +1,9 @@
+import os
 import uuid
+
+# Antes de importar a app: os testes nunca enviam traces para o Langfuse, mesmo
+# com as chaves no .env (uma variável de ambiente ganha ao .env).
+os.environ["LANGFUSE_PUBLIC_KEY"] = ""
 
 import pytest
 from fastapi.testclient import TestClient

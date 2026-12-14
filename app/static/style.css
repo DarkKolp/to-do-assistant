@@ -1457,6 +1457,54 @@ dialog::backdrop {
   color: var(--mut);
 }
 
+/* ---------- chat do agente ---------- */
+
+.chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 160px;
+  max-height: 55dvh;
+  overflow-y: auto;
+}
+
+.bubble {
+  max-width: 85%;
+  padding: 9px 13px;
+  border-radius: 16px;
+  font-size: 15px;
+  line-height: 1.4;
+  /* as mudanças de linha da resposta contam; palavras compridas não rebentam a caixa */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bubble.user {
+  align-self: flex-end;
+  background: var(--acc);
+  color: var(--on);
+  border-bottom-right-radius: 6px;
+}
+
+.bubble.assistant {
+  align-self: flex-start;
+  background: var(--field);
+  border-bottom-left-radius: 6px;
+}
+
+.bubble.typing {
+  color: var(--mut);
+}
+
+.chat-form {
+  display: grid;
+  gap: 8px;
+}
+
+.chat-form textarea {
+  resize: none;
+}
+
 .members {
   list-style: none;
   color: var(--fg);
