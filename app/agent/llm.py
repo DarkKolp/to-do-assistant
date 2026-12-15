@@ -1,14 +1,15 @@
 """O cliente do LLM (OpenRouter) e o Langfuse, criados num só sítio.
 
 O OpenRouter fala a mesma API que a OpenAI, por isso usa-se o SDK `openai` com
-outro `base_url`. O `OpenAI` vem de `langfuse.openai`: é o mesmo cliente, mas cada
-chamada ao modelo fica registada no Langfuse (modelo, mensagens, tokens, custo).
+outro `base_url`. Quem regista as chamadas no Langfuse é o `CallbackHandler`, no
+`router.py`. Não importar `langfuse.openai`: altera o pacote `openai` em toda a app e
+cada chamada ficava registada a dobrar.
 """
 
 from functools import lru_cache
 
 from langfuse import Langfuse
-from langfuse.openai import OpenAI
+from openai import OpenAI
 
 from app.config import settings
 

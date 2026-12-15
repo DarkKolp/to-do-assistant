@@ -1,0 +1,66 @@
+from datetime import date
+
+from langchain_openai import ChatOpenAI
+from langchain_core.tools import tool
+from langgraph.graph import StateGraph, MessagesState, START
+from langgraph.prebuilt import ToolNode, tools_condition
+
+from app.agent.llm import OPENROUTER_URL
+from app.config import settings
+from app.agent import tools
+from app import services
+
+def chat_model(agent) -> ChatOpenAI:
+    model = agent.model
+    temperature = agent.temperature
+    base_url = OPENROUTER_URL
+    api_key = settings.openrouter_api_key
+    return ChatOpenAI(model=model, temperature=temperature, base_url=base_url, api_key=api_key)
+
+def make_tools(session, user):
+    @tool
+    def list_tasks(space: str, day: str) -> dict:
+        """List the tasks of one space on one day. The day is a date in the format YYYY-MM-DD."""
+        # Num dicionário: o ToolNode envia uma lista vazia sem conteúdo, e o modelo toma-a por falha.
+        return {"tasks": tools.list_tasks(session, user, space, day)}
+    
+    @tool
+    def add_task(space:str, day:str, title:str, time: str | None = None):
+        """Create a task in one space. The day is a date in the format YYYY-MM-DD.
+        The title is only what has to be done, without the day or time.
+        The time is HH:MM; give it only if the user says a time."""
+        return tools.add_task(session, user, space, day, title, time)
+    
+    @tool
+    def complete_task(task_id:int):
+        """Mark a task as done. Get the task id from list_tasks first."""
+        return tools.complete_task(session, user, task_id)
+
+    return [list_tasks, add_task, complete_task]
+
+def build_graph(agent, session, user):
+    # Peça 2: só as ferramentas que este agente pode usar (agents.toml).
+    allowed = [t for t in make_tools(session, user) if t.name in agent.tools]
+    # Peça 3: o modelo passa a conhecer essas ferramentas (substitui o tools= da fase 5).
+    model = chat_model(agent).bind_tools(allowed)
+    user_spaces = services.list_spaces(session, user.id)
+    spaces_text = ", ".join(f"{space.name} ({space.kind})" for space in user_spaces)
+    system = (
+        f"{agent.prompt}\n\n"
+        f"Today is: {date.today().isoformat()}\n"
+        f"The user's spaces: {spaces_text}"
+    )
+
+    # Peça 4: o nó do modelo. Recebe o estado (a conversa até aqui) e devolve só a
+    # mensagem nova; o MessagesState junta-a à lista (o conversation.append da fase 5).
+    def call_model(state: MessagesState):
+        return {"messages": [model.invoke([("system", system)] + state["messages"])]}
+
+    # Peça 5: o mapa. model → (tem tool_calls?) → tools → model … até não haver tool_calls.
+    graph = StateGraph(MessagesState)
+    graph.add_node("model", call_model)
+    graph.add_node("tools", ToolNode(allowed, handle_tool_errors=(services.NotMemberError, ValueError, TypeError)))
+    graph.add_edge(START, "model")
+    graph.add_conditional_edges("model", tools_condition)  # sem tool_calls → END
+    graph.add_edge("tools", "model")
+    return graph.compile()

@@ -10,6 +10,8 @@ from typing import Literal
 import openai
 from fastapi import APIRouter, Depends, HTTPException
 from langfuse import propagate_attributes
+from langfuse.langchain import CallbackHandler
+from langgraph.errors import GraphRecursionError
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -20,6 +22,7 @@ from app.auth import current_user
 from app.config import settings
 from app.db import get_session
 from app.models import User
+from app.agent.graph import build_graph
 
 # Lido no arranque: uma config inválida impede a app de arrancar (fail fast).
 AGENTS = load_agents(Path(__file__).parent / "agents.toml")
@@ -67,10 +70,14 @@ def send_message(
             user_id=str(user.id), tags=[name], trace_name=f"agent:{name}"
         ):
             try:
-                reply = loop.run_agent(agent, messages, user, session)
+                graph = build_graph(agent, session, user)
+                result = graph.invoke({"messages":messages}, config={"recursion_limit":10, "callbacks":[CallbackHandler()]})
+                reply = result["messages"][-1].content or loop.GAVE_UP
             except openai.APIError as error:
                 raise HTTPException(
                     status_code=502, detail=f"O modelo não respondeu: {error.message}"
                 )
+            except GraphRecursionError:
+                reply = loop.GAVE_UP
         trace.update(output=reply)
     return {"reply": reply}
