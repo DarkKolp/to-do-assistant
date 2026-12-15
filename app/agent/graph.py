@@ -44,7 +44,14 @@ def make_tools(session, user):
         Everyone in a shared space can see its memories; use the personal space if in doubt."""
         return tools.save_memory(session, user, space, text)
 
-    return [list_tasks, add_task, complete_task, save_memory]
+    @tool
+    def add_shopping_items(space: str, names: list[str]) -> dict:
+        """Add products to the shopping list of a shared space (the personal space has none).
+        Put all the products in one call, one name each (e.g. ["leite", "ovos"]).
+        Products already on the list are not repeated. The list has no dates."""
+        return tools.add_shopping_items(session, user, space, names)
+
+    return [list_tasks, add_task, complete_task, save_memory, add_shopping_items]
 
 def build_graph(agent, session, user):
     # Peça 2: só as ferramentas que este agente pode usar (agents.toml).

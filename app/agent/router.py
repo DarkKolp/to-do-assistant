@@ -71,7 +71,14 @@ def send_message(
         ):
             try:
                 graph = build_graph(agent, session, user)
-                result = graph.invoke({"messages":messages}, config={"recursion_limit":10, "callbacks":[CallbackHandler()]})
+                config = {
+                    "recursion_limit": 10,
+                    # Uma ferramenta de cada vez: usam todas a mesma sessão da base, que não
+                    # pode ser usada por várias threads ao mesmo tempo.
+                    "max_concurrency": 1,
+                    "callbacks": [CallbackHandler()],
+                }
+                result = graph.invoke({"messages": messages}, config=config)
                 reply = result["messages"][-1].content or loop.GAVE_UP
             except openai.APIError as error:
                 raise HTTPException(

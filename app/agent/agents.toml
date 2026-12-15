@@ -1,5 +1,5 @@
 # O prompt de cada agente está em prompts/<nome>.md.
 [agents.personal]
 model = "meta/muse-ember-1.1:free"
-tools = ["list_tasks", "add_task", "complete_task", "save_memory"]
+tools = ["list_tasks", "add_task", "complete_task", "save_memory", "add_shopping_items"]
 temperature = 0.4

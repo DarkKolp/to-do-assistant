@@ -3,7 +3,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
-KNOWN_TOOLS = {"list_tasks", "add_task", "complete_task", "save_memory"}
+KNOWN_TOOLS = {"list_tasks", "add_task", "complete_task", "save_memory", "add_shopping_items"}
     
 
 class AgentConfig(BaseModel):

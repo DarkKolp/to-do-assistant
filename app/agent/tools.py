@@ -79,6 +79,31 @@ def save_memory(session: Session, user: User, space: str, text: str) -> dict:
     return {"id": memory.id, "text": memory.text}
 
 
+# O mesmo limite que a página tem (ShoppingItemCreate em schemas.py).
+MAX_ITEM_LENGTH = 80
+
+
+def add_shopping_items(session: Session, user: User, space: str, names: list[str]) -> dict:
+    """Junta produtos à lista de compras de um espaço partilhado.
+    Valida tudo antes de gravar: ou entram todos, ou não entra nenhum."""
+    space_id = find_space(session, user, space)
+    # A página só mostra a lista nos espaços partilhados: no Pessoal ninguém a via.
+    shared = [s for s in services.list_spaces(session, user.id) if s.kind == "shared"]
+    if space_id not in [s.id for s in shared]:
+        available = ", ".join(s.name for s in shared) or "none"
+        raise ValueError(f"Only shared spaces have a shopping list. Available: {available}")
+
+    names = [name.strip() for name in names]
+    if not names or "" in names:
+        raise ValueError("Give at least one product, and no empty names.")
+    if any(len(name) > MAX_ITEM_LENGTH for name in names):
+        raise ValueError(f"Each product name can have at most {MAX_ITEM_LENGTH} characters.")
+
+    # O serviço não repete o que já está por comprar: devolve o que já lá estava.
+    items = [services.add_shopping_item(session, user.id, space_id, name) for name in names]
+    return {"on_the_list": [item.name for item in items]}
+
+
 # Só para o ciclo escrito à mão (loop.py, fase 5): o grafo usa as ferramentas do make_tools
 # (graph.py), por isso as novas, como a save_memory, não entram aqui.
 # O modelo pede uma ferramenta pelo nome (texto); o ciclo usa isto para chegar à função.
