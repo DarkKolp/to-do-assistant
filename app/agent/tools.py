@@ -72,8 +72,16 @@ def complete_task(session: Session, user: User, task_id: int) -> dict:
     }
 
 
+def save_memory(session: Session, user: User, space: str, text: str) -> dict:
+    """Guarda um facto num espaço. As regras (tamanho, limite) estão no serviço."""
+    space_id = find_space(session, user, space)
+    memory = services.create_memory(session, user.id, space_id, text)
+    return {"id": memory.id, "text": memory.text}
+
+
+# Só para o ciclo escrito à mão (loop.py, fase 5): o grafo usa as ferramentas do make_tools
+# (graph.py), por isso as novas, como a save_memory, não entram aqui.
 # O modelo pede uma ferramenta pelo nome (texto); o ciclo usa isto para chegar à função.
-# Os nomes têm de ser os mesmos do KNOWN_TOOLS em config.py.
 TOOLS = {
     "list_tasks": list_tasks,
     "add_task": add_task,

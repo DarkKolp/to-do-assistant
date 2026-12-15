@@ -1,7 +1,9 @@
 import tomllib
+from pathlib import Path
+
 from pydantic import BaseModel, ConfigDict, field_validator
 
-KNOWN_TOOLS = {"list_tasks", "add_task", "complete_task"}
+KNOWN_TOOLS = {"list_tasks", "add_task", "complete_task", "save_memory"}
     
 
 class AgentConfig(BaseModel):
@@ -20,9 +22,12 @@ class AgentConfig(BaseModel):
         return value
     
 def load_agents(path) -> dict[str, AgentConfig]:
+    """Lê os agentes do .toml e o prompt de cada um de prompts/<nome>.md, na mesma pasta."""
+    prompts = Path(path).parent / "prompts"
     with open(path, "rb") as f:
         data = tomllib.load(f)
         agents = {}
         for name, raw in data["agents"].items():
+            raw["prompt"] = (prompts / f"{name}.md").read_text(encoding="utf-8")
             agents[name] = AgentConfig.model_validate(raw)
     return agents

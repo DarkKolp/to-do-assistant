@@ -1,7 +1,7 @@
 import uuid
-from datetime import date, time
+from datetime import date, time, datetime
 
-from sqlalchemy import CheckConstraint, Column, ForeignKey, Table, UniqueConstraint
+from sqlalchemy import CheckConstraint, Column, ForeignKey, Table, UniqueConstraint, DateTime, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -195,3 +195,13 @@ class Tag(Base):
     tasks: Mapped[list[Task]] = relationship(
         secondary=task_tags, back_populates="tags"
     )
+
+class Memory(Base):
+    __tablename__="memories"
+    
+    id: Mapped[int] = mapped_column(primary_key=True)
+    space_id: Mapped[int] = mapped_column(
+        ForeignKey("spaces.id", ondelete="CASCADE"), index=True
+    )
+    text: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -19,11 +19,15 @@ from app.models import (
     Tag,
     Task,
     User,
+    Memory,
 )
 
 MAX_REPEAT_DAYS = 366
 # Maior intervalo que se pode listar de uma vez (a página pede no máximo um mês ou uma semana).
 MAX_RANGE_DAYS = 400
+# As memórias vão todas no prompt do agente, em cada mensagem: estes limites evitam que cresça sem fim.
+MAX_MEMORY_LENGTH = 200
+MAX_MEMORIES_PER_SPACE = 50
 
 # "one": só esta tarefa. "following": esta e as seguintes da mesma série (repetição).
 Scope = Literal["one", "following"]
@@ -62,6 +66,12 @@ def require_member(session, user_id, space_id):
     """A regra de acesso, num só sítio: todas as funções abaixo passam por aqui."""
     if session.get(SpaceMember, (space_id, user_id)) is None:
         raise NotMemberError("Not found")
+    
+def _require_shared(session, user_id, space_id):
+    """Só um membro mexe nos membros, e o espaço "Pessoal" é sempre de uma pessoa."""
+    require_member(session, user_id, space_id)
+    if session.get(Space, space_id).kind != "shared":
+        raise ValueError("O espaço Pessoal é privado.")
 
 
 def _join(session, user_id, space):
@@ -103,13 +113,6 @@ def list_spaces(session, user_id):
         .order_by(Space.kind, Space.id)  # "personal" antes de "shared"
     )
     return session.scalars(query).all()
-
-
-def _require_shared(session, user_id, space_id):
-    """Só um membro mexe nos membros, e o espaço "Pessoal" é sempre de uma pessoa."""
-    require_member(session, user_id, space_id)
-    if session.get(Space, space_id).kind != "shared":
-        raise ValueError("O espaço Pessoal é privado.")
 
 
 def create_shared_space(session, user_id, name):
@@ -191,6 +194,48 @@ def _series_targets(session, task, scope):
             )
         )
     return [task]
+
+
+# ---------- memória ----------
+
+def list_memories(session, user_id, space_id):
+    """Lista todas as memórias do espaço do user."""
+    require_member(session, user_id, space_id)
+    query = (
+        select(Memory)
+        .where(Memory.space_id == space_id)
+        .order_by(Memory.created_at, Memory.id)
+    )
+    return session.scalars(query).all()
+
+
+def create_memory(session, user_id, space_id, text):
+    """Cria uma nova memória no espaço selecionado."""
+    require_member(session, user_id, space_id)
+    text = _clean(text)
+    if text is None:
+        raise ValueError("A memória não pode estar vazia.")
+    if len(text) > MAX_MEMORY_LENGTH:
+        raise ValueError(f"A memória tem de ter no máximo {MAX_MEMORY_LENGTH} caracteres.")
+    count = session.scalar(
+        select(func.count()).select_from(Memory).where(Memory.space_id == space_id)
+    )
+    if count >= MAX_MEMORIES_PER_SPACE:
+        raise ValueError(
+            f"Este espaço já tem {MAX_MEMORIES_PER_SPACE} memórias. Apaga uma antes de guardar outra."
+        )
+    new_memory = Memory(space_id=space_id, text=text)
+    session.add(new_memory)
+    session.commit()
+    return new_memory
+
+def delete_memory(session, user_id, memory_id):
+    memory = _in_space(session, user_id, Memory, memory_id)
+    if memory is None:
+        return False
+    session.delete(memory)
+    session.commit()
+    return True
 
 
 # ---------- tarefas ----------
