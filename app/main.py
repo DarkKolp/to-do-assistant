@@ -1,4 +1,5 @@
 import uuid
+from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 
@@ -8,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from app import services
+from app.agent.checkpoint import checkpointer, pool
 from app.agent.router import router as agent_router
 from app.auth import current_user
 from app.config import settings
@@ -42,7 +44,20 @@ from app.schemas import (
 )
 from app.services import Scope
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """O que está antes do `yield` corre no arranque; o que está depois, ao fechar."""
+    pool.open()
+    try:
+        # Cria as tabelas dos checkpoints se faltarem. Se já existirem, não faz nada.
+        checkpointer.setup()
+        yield
+    finally:
+        pool.close()
+
+
+app = FastAPI(lifespan=lifespan)
 app.include_router(agent_router)
 
 

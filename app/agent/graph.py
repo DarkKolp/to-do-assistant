@@ -53,7 +53,7 @@ def make_tools(session, user):
 
     return [list_tasks, add_task, complete_task, save_memory, add_shopping_items]
 
-def build_graph(agent, session, user):
+def build_graph(agent, session, user, checkpointer=None):
     # Peça 2: só as ferramentas que este agente pode usar (agents.toml).
     allowed = [t for t in make_tools(session, user) if t.name in agent.tools]
     # Peça 3: o modelo passa a conhecer essas ferramentas (substitui o tools= da fase 5).
@@ -86,4 +86,5 @@ def build_graph(agent, session, user):
     graph.add_edge(START, "model")
     graph.add_conditional_edges("model", tools_condition)  # sem tool_calls → END
     graph.add_edge("tools", "model")
-    return graph.compile()
+    # Com checkpointer, o estado fica gravado a cada passo e cada chamada exige um thread_id.
+    return graph.compile(checkpointer=checkpointer)
