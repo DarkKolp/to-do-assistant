@@ -1,6 +1,7 @@
 from datetime import date
 
 from langchain_openai import ChatOpenAI
+from langchain_core.messages import ToolMessage, trim_messages
 from langchain_core.tools import tool
 from langgraph.graph import StateGraph, MessagesState, START
 from langgraph.prebuilt import ToolNode, tools_condition
@@ -10,6 +11,25 @@ from app.agent.memory import memory_text
 from app.config import settings
 from app.agent import tools
 from app import services
+
+# Mensagens enviadas ao modelo em cada pedido. A conversa guardada não tem este limite.
+MAX_HISTORY = 50
+
+
+def history_for_model(messages):
+    """O que o modelo recebe da conversa guardada: as últimas mensagens, sem pedidos de
+    ferramentas que ficaram sem resposta (a ferramenta rebentou a meio). O modelo recusa
+    uma conversa com pedidos por responder, e ela ficava bloqueada para sempre."""
+    answered = {m.tool_call_id for m in messages if isinstance(m, ToolMessage)}
+    complete = [
+        m for m in messages
+        if all(call["id"] in answered for call in getattr(m, "tool_calls", []))
+    ]
+    # Começa sempre numa mensagem da pessoa: assim nunca corta entre um pedido e a resposta.
+    return trim_messages(
+        complete, max_tokens=MAX_HISTORY, token_counter=len, strategy="last", start_on="human"
+    )
+
 
 def chat_model(agent) -> ChatOpenAI:
     model = agent.model
@@ -77,7 +97,8 @@ def build_graph(agent, session, user, checkpointer=None):
     # Peça 4: o nó do modelo. Recebe o estado (a conversa até aqui) e devolve só a
     # mensagem nova; o MessagesState junta-a à lista (o conversation.append da fase 5).
     def call_model(state: MessagesState):
-        return {"messages": [model.invoke([("system", system)] + state["messages"])]}
+        history = history_for_model(state["messages"])
+        return {"messages": [model.invoke([("system", system)] + history)]}
 
     # Peça 5: o mapa. model → (tem tool_calls?) → tools → model … até não haver tool_calls.
     graph = StateGraph(MessagesState)

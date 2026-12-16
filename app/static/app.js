@@ -1327,11 +1327,10 @@ function openRecipeDialog(recipe = null) {
 }
 
 // ---------- agente ----------
-// A conversa vive só nesta página (o servidor não a guarda nesta fase): em cada
-// mensagem vai inteira para a API. Fechar o painel não a apaga; "Nova conversa" sim.
+// O histórico está no servidor: a página só guarda o id da conversa e o que mostra no
+// ecrã, e envia só a mensagem nova. "Nova conversa", ou recarregar, começa outro id.
 const AGENT = "personal"; // o nome em app/agent/agents.toml
-const MAX_MESSAGES = 50; // o mesmo limite da API
-const chat = { messages: [], busy: false, redraw: null };
+const chat = { id: crypto.randomUUID(), messages: [], busy: false, redraw: null };
 
 function openAgent() {
   const { dialog, body } = dialogShell("Agente");
@@ -1366,7 +1365,7 @@ function openAgent() {
         chat.busy = true;
         draw();
         try {
-          const { reply } = await api(`/agent/${AGENT}/messages`, { method: "POST", body: { messages: chat.messages.slice(-MAX_MESSAGES) } });
+          const { reply } = await api(`/agent/${AGENT}/messages`, { method: "POST", body: { conversation_id: chat.id, message: text } });
           chat.messages.push({ role: "assistant", content: reply });
           load(); // o agente pode ter mexido nas tarefas: o ecrã por trás atualiza
         } catch (error) {
@@ -1383,7 +1382,7 @@ function openAgent() {
     h(
       "div",
       { class: "row end" },
-      h("button", { type: "button", class: "btn", onclick: () => { if (chat.busy) return; chat.messages = []; errorBox.textContent = ""; draw(); input.focus(); } }, "Nova conversa"),
+      h("button", { type: "button", class: "btn", onclick: () => { if (chat.busy) return; chat.id = crypto.randomUUID(); chat.messages = []; errorBox.textContent = ""; draw(); input.focus(); } }, "Nova conversa"),
       send,
     ),
   );

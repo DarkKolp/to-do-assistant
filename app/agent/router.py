@@ -1,11 +1,11 @@
 """O endpoint do chat: `POST /agent/{name}/messages`.
 
-A página envia a conversa toda em cada mensagem (o servidor não guarda histórico
-nesta fase) e recebe a resposta do agente. Cada mensagem fica num trace do Langfuse.
+A página envia só a mensagem nova e o id da conversa. O histórico está no Postgres: o
+LangGraph lê-o e grava-o (checkpoint.py). Cada mensagem fica num trace do Langfuse.
 """
 
+import uuid
 from pathlib import Path
-from typing import Literal
 
 import openai
 from fastapi import APIRouter, Depends, HTTPException
@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.agent import loop
+from app.agent.checkpoint import checkpointer
 from app.agent.config import load_agents
 from app.agent.llm import langfuse
 from app.auth import current_user
@@ -30,14 +31,14 @@ AGENTS = load_agents(Path(__file__).parent / "agents.toml")
 router = APIRouter(prefix="/agent")
 
 
-class Message(BaseModel):
-    role: Literal["user", "assistant"]
-    content: str = Field(min_length=1, max_length=4000)
+def get_checkpointer():
+    """Uma dependência, como o get_session: os testes trocam-na por um em memória."""
+    return checkpointer
 
 
-class Conversation(BaseModel):
-    # Limite de mensagens: cada pedido envia a conversa inteira ao modelo, e isso paga-se.
-    messages: list[Message] = Field(min_length=1, max_length=50)
+class NewMessage(BaseModel):
+    conversation_id: uuid.UUID
+    message: str = Field(min_length=1, max_length=4000)
 
 
 class Reply(BaseModel):
@@ -47,22 +48,23 @@ class Reply(BaseModel):
 @router.post("/{name}/messages", response_model=Reply)
 def send_message(
     name: str,
-    body: Conversation,
+    body: NewMessage,
     user: User = Depends(current_user),
     session: Session = Depends(get_session),
+    checkpointer=Depends(get_checkpointer),
 ):
     agent = AGENTS.get(name)
     if agent is None:
         raise HTTPException(status_code=404, detail="Agente não encontrado")
     if not settings.openrouter_api_key:
         raise HTTPException(status_code=503, detail="Agente por configurar")
-    if body.messages[-1].role != "user":
-        raise HTTPException(status_code=422, detail="A última mensagem tem de ser tua")
 
-    messages = [message.model_dump() for message in body.messages]
+    # O user.id vem do login, nunca da página: mesmo sabendo o id de uma conversa,
+    # ninguém abre a de outra pessoa.
+    thread_id = f"{user.id}:{name}:{body.conversation_id}"
     # Um trace por mensagem. O user_id é o UUID do Supabase (sem email nem nome).
     with langfuse.start_as_current_observation(
-        name=f"agent:{name}", as_type="agent", input=messages
+        name=f"agent:{name}", as_type="agent", input=body.message
     ) as trace:
         # trace_name também nas chamadas ao modelo lá dentro: sem isto o painel
         # do Langfuse conta-as como "Unknown".
@@ -70,15 +72,18 @@ def send_message(
             user_id=str(user.id), tags=[name], trace_name=f"agent:{name}"
         ):
             try:
-                graph = build_graph(agent, session, user)
+                graph = build_graph(agent, session, user, checkpointer)
                 config = {
+                    "configurable": {"thread_id": thread_id},
                     "recursion_limit": 10,
                     # Uma ferramenta de cada vez: usam todas a mesma sessão da base, que não
                     # pode ser usada por várias threads ao mesmo tempo.
                     "max_concurrency": 1,
                     "callbacks": [CallbackHandler()],
                 }
-                result = graph.invoke({"messages": messages}, config=config)
+                result = graph.invoke(
+                    {"messages": [{"role": "user", "content": body.message}]}, config=config
+                )
                 reply = result["messages"][-1].content or loop.GAVE_UP
             except openai.APIError as error:
                 raise HTTPException(
