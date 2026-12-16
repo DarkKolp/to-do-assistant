@@ -7,11 +7,14 @@ os.environ["LANGFUSE_PUBLIC_KEY"] = ""
 
 import pytest
 from fastapi.testclient import TestClient
+from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
 from app import services
+from app.agent import graph
+from app.agent.router import get_checkpointer
 from app.auth import current_user
 from app.config import settings
 from app.db import get_session
@@ -82,5 +85,21 @@ def client(session, alice):
     # A API passa a usar a sessão da base de testes, com a alice já "autenticada".
     app.dependency_overrides[get_session] = lambda: session
     app.dependency_overrides[current_user] = lambda: alice
+    # Um só para o teste inteiro (fora do lambda): é ele que guarda a conversa entre pedidos.
+    checkpointer = InMemorySaver()
+    app.dependency_overrides[get_checkpointer] = lambda: checkpointer
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def use_model(monkeypatch):
+    """use_model(FakeModel(...)): o agente passa a falar com esse modelo falso."""
+    # Os testes nunca chamam o OpenRouter: a chave só tem de existir.
+    monkeypatch.setattr(settings, "openrouter_api_key", "sk-or-test")
+
+    def use(model):
+        monkeypatch.setattr(graph, "chat_model", lambda agent: model)
+        return model
+
+    return use
