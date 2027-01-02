@@ -11,7 +11,7 @@ import { ApiError, api, ok, type Schemas } from "../lib/api";
 import { Icon } from "./icons";
 import { useAccount } from "./session";
 import styles from "./task-sheet.module.css";
-import { type Draft, dayName, hour, ownSpace } from "./today-data";
+import { createTag, type Draft, dayName, hour, ownSpace } from "./today-data";
 import ui from "./ui.module.css";
 
 type Tag = Schemas["TagOut"];
@@ -96,15 +96,19 @@ function Tags({
 	space,
 	chosen,
 	onChange,
+	name,
+	onName,
 }: {
 	space: number;
 	chosen: Tag[];
 	onChange: Dispatch<SetStateAction<Tag[]>>;
+	/** Of the new tag: the sheet's, so that it is not lost without Enter. */
+	name: string;
+	onName: Dispatch<SetStateAction<string>>;
 }) {
 	const [fetched, setFetched] = useState<Tag[] | "failed">();
 	const [created, setCreated] = useState<Tag[]>([]);
 	const [adding, setAdding] = useState(false);
-	const [name, setName] = useState("");
 	const [error, setError] = useState("");
 	const saving = useRef(false);
 	const here = useRef(false);
@@ -130,16 +134,14 @@ function Tags({
 		saving.current = true;
 		setError("");
 		try {
-			const tag = await ok(
-				api.POST("/tags", { body: { space_id: space, name: name.trim() } }),
-			);
+			const tag = await createTag(space, name.trim());
 			// The space may have changed meanwhile: this tag is not one of the new one.
 			if (!here.current) return;
 			setCreated((list) => [...list, tag]);
 			onChange((list) =>
 				list.some((one) => one.id === tag.id) ? list : [...list, tag],
 			);
-			setName((now) => (now === name ? "" : now));
+			onName((now) => (now === name ? "" : now));
 		} catch (caught) {
 			setError(
 				left(caught)
@@ -198,7 +200,7 @@ function Tags({
 						autoComplete="off"
 						enterKeyHint="done"
 						value={name}
-						onChange={(event) => setName(event.target.value)}
+						onChange={(event) => onName(event.target.value)}
 						onKeyDown={(event) => {
 							if (event.key !== "Enter") return;
 							// Enter here is for the tag, not for the task.
@@ -253,6 +255,7 @@ export function TaskSheet({
 	const [time, setTime] = useState("");
 	const [space, setSpace] = useState(() => ownSpace(spaces).id);
 	const [tags, setTags] = useState<Tag[]>([]);
+	const [newTag, setNewTag] = useState("");
 	const [weekdays, setWeekdays] = useState<number[]>([]);
 	const [until, setUntil] = useState("");
 	const [error, setError] = useState("");
@@ -282,6 +285,7 @@ export function TaskSheet({
 				day,
 				time: time || null,
 				tag_ids: tags.map((tag) => tag.id),
+				newTag: newTag.trim(),
 				repeat: weekdays.length ? { weekdays, until } : undefined,
 			},
 			{
@@ -370,6 +374,7 @@ export function TaskSheet({
 											if (one.id === space) return;
 											setSpace(one.id);
 											setTags([]);
+											setNewTag("");
 											setError("");
 										}}
 									>
@@ -380,7 +385,14 @@ export function TaskSheet({
 							</fieldset>
 						</div>
 					) : null}
-					<Tags key={space} space={space} chosen={tags} onChange={setTags} />
+					<Tags
+						key={space}
+						space={space}
+						chosen={tags}
+						onChange={setTags}
+						name={newTag}
+						onName={setNewTag}
+					/>
 					<details>
 						<summary className={styles.row}>
 							<span className={styles.name}>Repetir</span>

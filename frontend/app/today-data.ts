@@ -138,6 +138,8 @@ export const addCount =
 /* A new task. */
 
 export type Draft = Schemas["TaskCreate"] & {
+	/** A tag still only a name: made first, and given to the task. */
+	newTag?: string;
 	repeat?: Pick<Schemas["TaskRepeat"], "weekdays" | "until">;
 };
 
@@ -145,8 +147,30 @@ export type Draft = Schemas["TaskCreate"] & {
 export const ownSpace = (spaces: Schemas["SpaceOut"][]) =>
 	spaces.find((space) => space.kind === "personal") ?? spaces[0];
 
+// On their way, by space and name: asked twice at once, the API would get two.
+const tagging = new Map<string, Promise<Schemas["TagOut"]>>();
+
+/** The API answers the tag it already has for a name. */
+export function createTag(space_id: number, name: string) {
+	const key = `${space_id}:${name.toLowerCase()}`;
+	const post =
+		tagging.get(key) ??
+		ok(api.POST("/tags", { body: { space_id, name } })).finally(() =>
+			tagging.delete(key),
+		);
+	tagging.set(key, post);
+	return post;
+}
+
 /** Creates it, and says what was created. */
-export async function createTask({ repeat, ...task }: Draft, today: string) {
+export async function createTask(
+	{ repeat, newTag, ...task }: Draft,
+	today: string,
+) {
+	if (newTag) {
+		const { id } = await createTag(task.space_id, newTag);
+		task.tag_ids = [...new Set([...task.tag_ids, id])];
+	}
 	const made = repeat
 		? await ok(api.POST("/tasks/repeat", { body: { ...task, ...repeat } }))
 		: [await ok(api.POST("/tasks", { body: task }))];
