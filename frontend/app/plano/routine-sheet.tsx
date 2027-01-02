@@ -2,45 +2,19 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ApiError, api, ok } from "../../lib/api";
 import { Icon } from "../icons";
 import { useAccount } from "../session";
-import { Picker } from "../task-sheet";
+import { focus, Picker, reveal, Weekdays, wrongRepeat } from "../task-sheet";
 import sheet from "../task-sheet.module.css";
 import { addDays, dayName, type Routine, weekday } from "../today-data";
 import ui from "../ui.module.css";
 import styles from "./routines.module.css";
 import type { Draft } from "./routines-data";
 
-const WEEKDAYS = [
-	"Segunda",
-	"Terça",
-	"Quarta",
-	"Quinta",
-	"Sexta",
-	"Sábado",
-	"Domingo",
-];
 const list = new Intl.ListFormat("pt-PT");
-
-// Stable, so each runs once: when its element appears.
-const focus = (element: HTMLElement | null) => element?.focus();
-const reveal = (element: HTMLElement | null) =>
-	element?.scrollIntoView({ block: "nearest" });
 
 const whole = (value: string) => {
 	const n = Number(value);
 	return Number.isInteger(n) && n >= 1 && n <= 10_000 ? n : undefined;
 };
-
-/** What is wrong with the repetition of the steps, or nothing. 0 is Monday. */
-function wrongDays(today: string, until: string, weekdays: number[]) {
-	if (!weekdays.length) return "Escolhe pelo menos um dia.";
-	if (until < today) return "O último dia já passou.";
-	const span = (Date.parse(until) - Date.parse(today)) / 86_400_000 + 1;
-	if (span > 366) return "A repetição não pode passar de 366 dias.";
-	const first = (new Date(today).getUTCDay() + 6) % 7;
-	return weekdays.some((day) => (day - first + 7) % 7 < span)
-		? ""
-		: "Nenhum dos dias escolhidos calha até essa data.";
-}
 
 /** A new routine or habit, or the change of one. */
 export function RoutineSheet({
@@ -50,7 +24,6 @@ export function RoutineSheet({
 	today,
 	initial,
 	keep,
-	kept,
 	sending,
 	run,
 	forget,
@@ -64,8 +37,6 @@ export function RoutineSheet({
 	today: string;
 	initial: Draft;
 	keep: (draft: Draft) => void;
-	/** What is kept now: another sheet may have saved it meanwhile. */
-	kept: () => Draft | undefined;
 	sending: boolean;
 	/** Saves in the app's queue; `said` is read once it is done. */
 	run: (send: () => Promise<void>, said: () => string) => void;
@@ -91,6 +62,8 @@ export function RoutineSheet({
 		setDraft(current.current);
 	}
 	const change = (patch: Partial<Draft>) => {
+		// Typed while it saves, it would go with the sheet unsaved.
+		if (sending) return;
 		setAdded("");
 		update({ ...patch, error: "" });
 	};
@@ -130,13 +103,9 @@ export function RoutineSheet({
 					: habit && !(target && step)
 						? "A meta e o que se soma de cada vez são números de 1 a 10 000."
 						: steps.length
-							? wrongDays(
-									today,
-									until,
-									draft.period === "day"
-										? draft.weekdays
-										: [0, 1, 2, 3, 4, 5, 6],
-								)
+							? draft.weekdays.length
+								? wrongRepeat(today, until, draft.weekdays)
+								: "Escolhe pelo menos um dia."
 							: "";
 		if (problem) return update({ error: problem });
 		setAdded("");
@@ -147,9 +116,7 @@ export function RoutineSheet({
 		let said = "";
 		run(
 			async () => {
-				// Sent twice, from a sheet opened again during the save: it is made already.
-				if (!routine && !kept()) return finish();
-				let id = routine?.id ?? kept()?.made;
+				let id = routine?.id ?? current.current.made;
 				try {
 					if (!id) {
 						const { space, period } = current.current;
@@ -157,12 +124,20 @@ export function RoutineSheet({
 						id = (await ok(api.POST("/routines", { body }))).id;
 						update({ made: id });
 					} else if (!onlyStep) {
-						await ok(
-							api.PATCH("/routines/{routine_id}", {
-								params: { path: { routine_id: id } },
-								body: fields,
-							}),
+						// Only what changed: someone else may have changed the rest.
+						const body = Object.fromEntries(
+							Object.entries(fields).filter(
+								([key, value]) => value !== routine?.[key as keyof Routine],
+							),
 						);
+						if (Object.keys(body).length) {
+							await ok(
+								api.PATCH("/routines/{routine_id}", {
+									params: { path: { routine_id: id } },
+									body,
+								}),
+							);
+						}
 					}
 				} catch (caught) {
 					return fail(caught, "Não consegui guardar. Tenta outra vez.");
@@ -193,12 +168,13 @@ export function RoutineSheet({
 					// With the sheet gone, the page says this, and not that nothing was saved.
 					if (dialog.current?.open) return fail(caught, text);
 					update({ error: text });
-					said = text;
+					said = text.replace("Tenta", "Abre-a e tenta");
 					return;
 				}
 				if (onlyStep) {
 					said = `Passo juntado até ${dayName(until, today)}: ${list.format(steps)}`;
 					setAdded(said);
+					if (!dialog.current?.open) forget();
 				} else {
 					said = `${routine ? "Guardado" : "Criado"}: ${name}`;
 					finish();
@@ -386,28 +362,10 @@ export function RoutineSheet({
 							/>
 						</label>
 						{draft.period === "day" ? (
-							<fieldset
-								className={sheet.weekdays}
-								aria-label="Dias em que se repete"
-							>
-								{WEEKDAYS.map((name, index) => (
-									<button
-										key={name}
-										type="button"
-										aria-label={name}
-										aria-pressed={draft.weekdays.includes(index)}
-										onClick={() =>
-											change({
-												weekdays: draft.weekdays.includes(index)
-													? draft.weekdays.filter((one) => one !== index)
-													: [...draft.weekdays, index].sort(),
-											})
-										}
-									>
-										{name[0].toLowerCase()}
-									</button>
-								))}
-							</fieldset>
+							<Weekdays
+								chosen={draft.weekdays}
+								onChange={(weekdays) => change({ weekdays })}
+							/>
 						) : (
 							<p className={ui.mut}>
 								Uma vez por semana, no dia de hoje ({weekday(today)}).
@@ -485,9 +443,7 @@ export function RoutineSheet({
 							>
 								Apagar {noun}
 							</button>
-						) : (
-							<span />
-						)}
+						) : null}
 						<button type="submit" className={ui.btn} disabled={sending}>
 							{sending
 								? "A guardar…"

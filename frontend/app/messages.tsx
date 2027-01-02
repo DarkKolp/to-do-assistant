@@ -1,5 +1,7 @@
+import { useEffect } from "react";
 import { Icon } from "./icons";
 import styles from "./page.module.css";
+import { forgetMessage } from "./today-data";
 import ui from "./ui.module.css";
 
 /** What is being saved and what went wrong, over the foot of the page. */
@@ -15,6 +17,7 @@ export function Messages({
 	stale: boolean;
 	load: () => void;
 }) {
+	useEffect(() => forgetMessage, []);
 	return (
 		// At the foot of the window: a tap far down still shows what happened.
 		<div className={styles.messages}>

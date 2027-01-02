@@ -1,12 +1,6 @@
 import { useCallback } from "react";
-import { ApiError, api, ok, type Schemas } from "../../lib/api";
-import { addDays, type Day, type Routine, useLive } from "../today-data";
-
-// A space the person was removed from answers 404: the others still count.
-function gone(error: unknown) {
-	if (error instanceof ApiError && error.status === 404) return [];
-	throw error;
-}
+import { api, ok, type Schemas } from "../../lib/api";
+import { addDays, type Day, gone, type Routine, useLive } from "../today-data";
 
 /** This week's routines of one space, their `week` reaching back 4 weeks. */
 async function fourWeeks(space_id: number, today: string): Promise<Routine[]> {

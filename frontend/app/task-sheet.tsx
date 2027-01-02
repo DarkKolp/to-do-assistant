@@ -36,8 +36,7 @@ export const WEEKDAYS = [
 	"Sábado",
 	"Domingo",
 ];
-export const short = (weekday: number) =>
-	WEEKDAYS[weekday].slice(0, 3).toLowerCase();
+const short = (weekday: number) => WEEKDAYS[weekday].slice(0, 3).toLowerCase();
 
 const left = (error: unknown) =>
 	error instanceof ApiError && error.status === 404;

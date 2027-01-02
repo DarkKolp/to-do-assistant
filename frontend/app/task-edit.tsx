@@ -21,6 +21,7 @@ import {
 	dayName,
 	hour,
 	longDate,
+	settled,
 	weekday,
 } from "./today-data";
 import ui from "./ui.module.css";
@@ -40,10 +41,13 @@ function Days({
 	from,
 	until,
 	weekdays,
+	done,
 }: {
 	from: string;
 	until: string;
 	weekdays: number[];
+	/** A done one stays, whatever the days. */
+	done: boolean;
 }) {
 	const start = addDays(from, -weekdayOf(from));
 	const weeks = Math.ceil(
@@ -72,7 +76,9 @@ function Days({
 				})}
 			</div>
 			<p className={ui.mut}>
-				{falls(from) ? `esta e mais ${times}` : `${times} depois desta`}
+				{falls(from)
+					? `esta e mais ${times}`
+					: `${times} depois desta${done ? "" : ", que sai"}`}
 				{weeks > 5 ? ", aqui só as primeiras 5 semanas" : ""}
 			</p>
 		</>
@@ -122,21 +128,27 @@ export function TaskEdit({
 	useEffect(() => {
 		dialog.current?.showModal();
 		if (!series) return;
-		ok(
-			api.GET("/tasks/{task_id}/repetition", {
-				params: { path: { task_id: task.id } },
-			}),
-		).then(
-			(answer) => {
-				setRepetition(answer);
-				setWeekdays(answer.weekdays);
-				setUntil(answer.until);
-			},
-			(caught) => {
-				setRepetition("failed");
-				if (caught instanceof ApiError && caught.status === 404) setError(GONE);
-			},
-		);
+		// Asked before a save ends, the answer would not have it.
+		settled()
+			.then(() =>
+				ok(
+					api.GET("/tasks/{task_id}/repetition", {
+						params: { path: { task_id: task.id } },
+					}),
+				),
+			)
+			.then(
+				(answer) => {
+					setRepetition(answer);
+					setWeekdays(answer.weekdays);
+					setUntil(answer.until);
+				},
+				(caught) => {
+					setRepetition("failed");
+					if (caught instanceof ApiError && caught.status === 404)
+						setError(GONE);
+				},
+			);
 	}, [task.id, series]);
 
 	/** One turn in the save queue. The sheet closes when all of it is saved. */
@@ -217,13 +229,14 @@ export function TaskEdit({
 			problem = !weekdays.length
 				? "Sem nenhum dia não há repetição. Para acabar com ela, apaga «esta e as seguintes»."
 				: wrongRepeat(saved.day, until, weekdays);
-			if (
-				!problem &&
-				alone &&
-				!saved.done &&
-				!weekdays.includes(weekdayOf(saved.day))
-			)
-				problem = `Deixa ${weekday(saved.day)} nos dias escolhidos: sem esse dia, perdia-se o que mudaste só nesta.`;
+			if (!problem && !saved.done && !weekdays.includes(weekdayOf(saved.day))) {
+				const name = weekday(saved.day);
+				// Moved by hand to a day that is not of the repetition: the API would delete it.
+				if (!loaded.weekdays.includes(weekdayOf(saved.day)))
+					problem = `Esta passou para ${name}, fora dos dias da repetição, e seria apagada. Junta ${name} aos dias, ou muda a repetição noutra das cópias.`;
+				else if (alone)
+					problem = `Deixa ${name} nos dias escolhidos: sem esse dia, perdia-se o que mudaste só nesta.`;
+			}
 		}
 		setFailed(false);
 		setError(problem);
@@ -318,138 +331,146 @@ export function TaskEdit({
 						<Icon name="close" />
 					</button>
 				</div>
-				<label className={styles.field}>
-					<span className={styles.label}>Título</span>
-					<input
-						ref={what}
-						className={styles.what}
-						autoComplete="off"
-						enterKeyHint="done"
-						value={title}
-						onChange={(event) => setTitle(event.target.value)}
-					/>
-				</label>
-				<div className={styles.two}>
-					<div className={styles.field}>
-						<span className={styles.label} aria-hidden="true">
-							{series ? "Dia, só desta" : "Dia"}
-						</span>
-						<Picker
-							icon="calendar"
-							type="date"
-							aria-label={series ? "Dia, só desta" : "Dia"}
-							text={dayName(day, today)}
-							value={day}
-							onChange={(event) => {
-								if (isDay(event.target.value)) setDay(event.target.value);
-							}}
+				{/* Typed while it saves, it would go with the sheet unsaved. */}
+				<div className={styles.form} inert={sending}>
+					<label className={styles.field}>
+						<span className={styles.label}>Título</span>
+						<input
+							ref={what}
+							className={styles.what}
+							autoComplete="off"
+							enterKeyHint="done"
+							value={title}
+							onChange={(event) => setTitle(event.target.value)}
 						/>
-					</div>
-					<div className={styles.field}>
-						<span className={styles.label} aria-hidden="true">
-							Hora, se tiver
-						</span>
-						<Picker
-							icon="clock"
-							type="time"
-							aria-label="Hora, se tiver"
-							text={time ? hour(time) : "sem hora"}
-							value={time}
-							onChange={(event) => setTime(event.target.value)}
-						/>
-					</div>
-				</div>
-				{space && spaces.length > 1 ? (
-					<div className={styles.field}>
-						<p className={styles.label}>
-							<span>Espaço</span>
-							<span>escolhe-se ao criar</span>
-						</p>
-						<p
-							className={`${styles.locked} ${space.kind === "shared" ? styles.shared : ""}`}
-						>
-							<Icon name={space.kind === "shared" ? "people" : "user"} />
-							{space.name}
-							<Icon name="lock" />
-						</p>
-					</div>
-				) : null}
-				<Tags
-					space={task.space_id}
-					label={space ? `Tags de ${space.name}` : "Tags"}
-					has={task.tags}
-					chosen={tags}
-					onChange={(next) => {
-						setError("");
-						setTags(next);
-					}}
-					name={newTag}
-					onName={setNewTag}
-				/>
-				{!series ? null : loaded ? (
-					<>
+					</label>
+					<div className={styles.two}>
 						<div className={styles.field}>
-							<p className={styles.label}>
-								<span>Mudar os dias</span>
-								<b>
-									{joined.format(
-										weekdays.map((at) => `${WEEKDAYS[at].toLowerCase()}s`),
-									) || "nenhum dia"}
-								</b>
-							</p>
-							<Weekdays
-								chosen={weekdays}
-								onChange={(next) => {
-									setError("");
-									setWeekdays(next);
+							<span className={styles.label} aria-hidden="true">
+								{series ? "Dia, só desta" : "Dia"}
+							</span>
+							<Picker
+								icon="calendar"
+								type="date"
+								aria-label={series ? "Dia, só desta" : "Dia"}
+								text={dayName(day, today)}
+								value={day}
+								onChange={(event) => {
+									if (isDay(event.target.value)) setDay(event.target.value);
 								}}
 							/>
-							{wrongRepeat(saved.day, until, weekdays) ||
-							!weekdays.length ? null : (
-								<Days from={saved.day} until={until} weekdays={weekdays} />
-							)}
 						</div>
 						<div className={styles.field}>
 							<span className={styles.label} aria-hidden="true">
-								Até
+								Hora, se tiver
 							</span>
-							<div className={styles.end}>
-								<Picker
-									icon="calendar"
-									type="date"
-									aria-label="Até"
-									text={until ? dayName(until, today) : "até que dia?"}
-									min={saved.day}
-									value={until}
-									onChange={(event) => {
-										const { value } = event.target;
-										if (!value || isDay(value)) setUntil(value);
-									}}
-								/>
-								<button
-									type="button"
-									className={styles.longer}
-									onClick={() => {
-										setError("");
-										setUntil(addDays(until || loaded.until, 28));
-									}}
-								>
-									Prolongar 4 semanas
-								</button>
-							</div>
-							<p className={ui.mut}>
-								Os dias e o último dia mudam desta em diante: as seguintes por
-								fazer são trocadas por cópias desta e as feitas ficam.
+							<Picker
+								icon="clock"
+								type="time"
+								aria-label="Hora, se tiver"
+								text={time ? hour(time) : "sem hora"}
+								value={time}
+								onChange={(event) => setTime(event.target.value)}
+							/>
+						</div>
+					</div>
+					{space && spaces.length > 1 ? (
+						<div className={styles.field}>
+							<p className={styles.label}>
+								<span>Espaço</span>
+								<span>escolhe-se ao criar</span>
+							</p>
+							<p
+								className={`${styles.locked} ${space.kind === "shared" ? styles.shared : ""}`}
+							>
+								<Icon name={space.kind === "shared" ? "people" : "user"} />
+								{space.name}
+								<Icon name="lock" />
 							</p>
 						</div>
-					</>
-				) : (
-					<p role="status" className={ui.mut}>
-						{repetition
-							? "A repetição não carregou. Podes mudar e guardar o resto."
-							: "A carregar a repetição…"}
-					</p>
-				)}
+					) : null}
+					<Tags
+						space={task.space_id}
+						label={space ? `Tags de ${space.name}` : "Tags"}
+						has={task.tags}
+						chosen={tags}
+						onChange={(next) => {
+							setError("");
+							setTags(next);
+						}}
+						name={newTag}
+						onName={setNewTag}
+					/>
+					{!series ? null : loaded ? (
+						<>
+							<div className={styles.field}>
+								<p className={styles.label}>
+									<span>Mudar os dias</span>
+									<b>
+										{joined.format(
+											weekdays.map((at) => `${WEEKDAYS[at].toLowerCase()}s`),
+										) || "nenhum dia"}
+									</b>
+								</p>
+								<Weekdays
+									chosen={weekdays}
+									onChange={(next) => {
+										setError("");
+										setWeekdays(next);
+									}}
+								/>
+								{wrongRepeat(saved.day, until, weekdays) ||
+								!weekdays.length ? null : (
+									<Days
+										from={saved.day}
+										until={until}
+										weekdays={weekdays}
+										done={saved.done}
+									/>
+								)}
+							</div>
+							<div className={styles.field}>
+								<span className={styles.label} aria-hidden="true">
+									Até
+								</span>
+								<div className={styles.end}>
+									<Picker
+										icon="calendar"
+										type="date"
+										aria-label="Até"
+										text={until ? dayName(until, today) : "até que dia?"}
+										min={saved.day}
+										value={until}
+										onChange={(event) => {
+											const { value } = event.target;
+											if (!value || isDay(value)) setUntil(value);
+										}}
+									/>
+									<button
+										type="button"
+										className={styles.longer}
+										onClick={() => {
+											setError("");
+											setUntil(addDays(until || loaded.until, 28));
+										}}
+									>
+										Prolongar 4 semanas
+									</button>
+								</div>
+								<p className={ui.mut}>
+									Os dias e o último dia mudam desta em diante: as seguintes por
+									fazer são trocadas por cópias desta e as feitas ficam.
+								</p>
+							</div>
+						</>
+					) : (
+						<p role="status" className={ui.mut}>
+							{repetition
+								? "A repetição não carregou. Podes mudar e guardar o resto."
+								: "A carregar a repetição…"}
+						</p>
+					)}
+				</div>
 				<div className={`${styles.form} ${styles.bottom}`}>
 					{series ? (
 						<div className={styles.field}>

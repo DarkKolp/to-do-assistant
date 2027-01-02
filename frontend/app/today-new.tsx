@@ -16,6 +16,7 @@ export function NewTask({
 	today,
 	day = today,
 	name = "hoje",
+	hidden,
 	wide,
 	act,
 	onCreated,
@@ -24,6 +25,8 @@ export function NewTask({
 	/** The day of a task typed in the field, and its name: "quinta", "dia 14". */
 	day?: string;
 	name?: string;
+	/** Out of sight, it keeps the title and the save on its way. */
+	hidden?: boolean;
 	wide: boolean;
 	act: Act;
 	onCreated?: (
@@ -115,7 +118,7 @@ export function NewTask({
 
 	return (
 		<>
-			<form className={styles.bar} onSubmit={enter}>
+			<form className={styles.bar} hidden={hidden} onSubmit={enter}>
 				<div className={styles.entry}>
 					<Icon name="plus" />
 					<input

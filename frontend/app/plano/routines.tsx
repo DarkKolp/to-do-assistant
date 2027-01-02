@@ -26,6 +26,8 @@ const list = new Intl.ListFormat("pt-PT");
 // Outside the view, so a draft outlives a change of view or page. Its key has the
 // personal space: nobody else who signs in sees it.
 const drafts = new Map<string, Draft>();
+// Outside too: one save at a time, even after another view.
+let locked = false;
 const isComplete = ({ done, total }: { done: number; total: number }) =>
 	total > 0 && done >= total;
 
@@ -390,8 +392,6 @@ export function Routines({ today, wide }: { today: string; wide: boolean }) {
 	);
 	const [open, setOpen] = useState<Open>();
 	const [sending, setSending] = useState(false);
-	// A ref: a second tap can arrive before the state is drawn.
-	const locked = useRef(false);
 	const opener = useRef<HTMLElement>(null);
 
 	const routines = data?.routines ?? [];
@@ -402,12 +402,21 @@ export function Routines({ today, wide }: { today: string; wide: boolean }) {
 	const first = daily.find((one) => !one.complete);
 	const history = [...daily, ...habits];
 	const changing = routines.find((one) => one.id === open?.id);
-	const key =
-		open && `${ownSpace(spaces).id} ${open.id ?? "new"} ${open.habit}`;
+	const keyOf = ({ id, habit }: Open) =>
+		`${ownSpace(spaces).id} ${id ?? "new"} ${habit}`;
+	const key = open && keyOf(open);
 
 	function show(next: Open) {
 		// Not while saving: the answer would come back behind the sheet.
-		if (locked.current) return;
+		if (locked) return;
+		// Made, but not all of its steps: what is missing waits under its own pencil,
+		// and "new" starts empty.
+		const fresh = keyOf({ habit: next.habit });
+		const made = drafts.get(fresh);
+		if (made?.made) {
+			drafts.set(keyOf({ id: made.made, habit: next.habit }), made);
+			drafts.delete(fresh);
+		}
 		opener.current = document.activeElement as HTMLElement;
 		setOpen(next);
 	}
@@ -415,7 +424,7 @@ export function Routines({ today, wide }: { today: string; wide: boolean }) {
 		show({ id: routine.id, habit: routine.target !== null, atStep });
 
 	function run(send: () => Promise<void>, said: () => string) {
-		locked.current = true;
+		locked = true;
 		setSending(true);
 		act(
 			(day) => day,
@@ -423,7 +432,7 @@ export function Routines({ today, wide }: { today: string; wide: boolean }) {
 				try {
 					await send();
 				} finally {
-					locked.current = false;
+					locked = false;
 					setSending(false);
 				}
 			},
@@ -568,21 +577,18 @@ export function Routines({ today, wide }: { today: string; wide: boolean }) {
 					today={today}
 					initial={drafts.get(key) ?? newDraft(ownSpace(spaces).id, changing)}
 					keep={(draft) => drafts.set(key, draft)}
-					kept={() => drafts.get(key)}
 					forget={() => drafts.delete(key)}
 					sending={sending}
 					run={run}
 					onClose={() => {
 						const draft = drafts.get(key);
-						// A change left unsaved without a failure is not brought back.
-						if (
-							open.id !== undefined &&
-							!locked.current &&
-							!draft?.error &&
-							!draft?.title &&
-							!draft?.steps.length
-						) {
-							drafts.delete(key);
+						// Of a change left unsaved without a failure, only the steps come back.
+						if (open.id !== undefined && !locked && draft && !draft.error) {
+							const { title, steps, weekdays, until } = draft;
+							if (title || steps.length) {
+								const clean = newDraft(ownSpace(spaces).id, changing);
+								drafts.set(key, { ...clean, title, steps, weekdays, until });
+							} else drafts.delete(key);
 						}
 						setOpen(undefined);
 						// Safari does not focus a tapped button, so nothing would return here.

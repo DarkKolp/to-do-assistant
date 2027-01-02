@@ -1,13 +1,13 @@
 import { useCallback } from "react";
 import type { Schemas } from "../../lib/api";
+import { weekdayOf } from "../task-sheet";
 import { addDays, type Day, tasksBetween, useLive } from "../today-data";
 
 export type Task = Schemas["TaskOut"];
 /** A day on screen; no tasks while they are not known. */
 export type Shown = { day: string; tasks?: Task[] };
 
-const weekIndex = (day: string) => (new Date(day).getUTCDay() + 6) % 7;
-export const monday = (day: string) => addDays(day, -weekIndex(day));
+export const monday = (day: string) => addDays(day, -weekdayOf(day));
 
 export const daysBetween = (start: string, end: string) =>
 	Array.from(

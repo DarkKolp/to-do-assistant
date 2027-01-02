@@ -80,7 +80,7 @@ export function useWide() {
 
 /* Changes: what a tap does to the day before the API has answered. */
 
-export const byTime = (a: Task, b: Task) =>
+const byTime = (a: Task, b: Task) =>
 	(a.time ?? "99").localeCompare(b.time ?? "99") || a.id - b.id;
 
 export const setDone =
@@ -190,7 +190,7 @@ export async function createTask(
 /* Loading and saving. */
 
 // A space the person was removed from answers 404: the others still count.
-function gone(error: unknown) {
+export function gone(error: unknown) {
 	if (error instanceof ApiError && error.status === 404) return [];
 	throw error;
 }
@@ -254,6 +254,26 @@ export const unsaved = new Map<number, { title: string; day: string }>();
 // Outside the page: a save still on its way when it goes is waited for by the next one.
 // It never rejects, so a save that failed does not stop those behind it.
 let queue = Promise.resolve();
+/** Once the saves asked for until now are done. */
+export const settled = () => queue;
+
+// Outside the page too: a save that fails after its page went away is said on the next
+// one. With the personal space, so nobody else who signs in sees it.
+type Message = { home: number; error: boolean; text: string };
+let message: Message | undefined;
+const watchers = new Set<() => void>();
+function say(next?: Message) {
+	message = next;
+	for (const changed of watchers) changed();
+}
+const watchMessage = (changed: () => void) => {
+	watchers.add(changed);
+	return () => {
+		watchers.delete(changed);
+	};
+};
+/** It was on screen: the next page does not say it again. */
+export const forgetMessage = () => say();
 
 /**
  * What is on screen is the last answer of the API plus the taps still on their way.
@@ -270,7 +290,12 @@ export function useLive(
 	const [server, setServer] = useState<{ key: string; day: Day }>();
 	const [changes, setChanges] = useState<Change[]>([]);
 	const [failed, setFailed] = useState<string>();
-	const [message, setMessage] = useState<{ error: boolean; text: string }>();
+	const home = ownSpace(spaces)?.id;
+	const said = useSyncExternalStore(
+		watchMessage,
+		() => message,
+		() => undefined,
+	);
 	const latest = useRef(0);
 	const sending = useRef(0);
 
@@ -285,15 +310,15 @@ export function useLive(
 			if (!current()) return;
 			setServer({ key, day });
 			setFailed(undefined);
-			if (unsaved.has(ownSpace(spaces)?.id)) {
+			if (unsaved.has(home)) {
 				const text = "Não consegui criar a tarefa. O título ficou no campo.";
-				setMessage({ error: true, text });
+				say({ home, error: true, text });
 			}
 			after?.(day, current);
 		} catch {
 			if (current()) setFailed(key);
 		}
-	}, [spaces, key, get, after]);
+	}, [home, key, get, after]);
 
 	// A save that ends asks for what is on screen then, not when it was tapped.
 	const loader = useRef(load);
@@ -313,7 +338,7 @@ export function useLive(
 	const act: Act = (change, send, success) => {
 		latest.current++;
 		sending.current++;
-		setMessage(undefined);
+		say();
 		setChanges((list) => [...list, change]);
 		// One at a time, in the order of the taps: an untick never overtakes its tick.
 		queue = queue.then(async () => {
@@ -322,10 +347,11 @@ export function useLive(
 				setServer((old) => old && { ...old, day: change(old.day) });
 				const text = success?.();
 				// A tap that failed is still said: a later success does not wipe it.
-				if (text)
-					setMessage((old) => (old?.error ? old : { error: false, text }));
+				if (text && !message?.error) say({ home, error: false, text });
 			} catch (error) {
-				setMessage({ error: true, text: failure(error) });
+				// A title kept for the next field is said with it, by `load`.
+				if (!unsaved.has(home))
+					say({ home, error: true, text: failure(error) });
 			}
 			setChanges((list) => list.filter((one) => one !== change));
 			if (--sending.current === 0) loader.current();
@@ -340,7 +366,7 @@ export function useLive(
 		/** Something was answered once, for this key or another. */
 		answered: server !== undefined,
 		stale: failed === key,
-		message,
+		message: said?.home === home ? said : undefined,
 		saving: changes.length > 0,
 		act,
 		load,

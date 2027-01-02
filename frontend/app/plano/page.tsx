@@ -139,7 +139,7 @@ export default function Plan() {
 					</p>
 				</div>
 				{/* Kept once there is something: another week must not empty the field. */}
-				{answered && !routines ? (
+				{answered ? (
 					<NewTask
 						today={today}
 						day={day}
@@ -150,6 +150,7 @@ export default function Plan() {
 									? `dia ${Number(day.slice(8))}`
 									: weekday(day)
 						}
+						hidden={routines}
 						wide={wide}
 						act={act}
 						onCreated={(task, fromSheet) => {

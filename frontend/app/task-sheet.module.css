@@ -281,6 +281,10 @@ input.naming {
 	font-size: 16px;
 }
 
+.foot > :only-child {
+	margin-left: auto;
+}
+
 .keys {
 	display: none;
 }

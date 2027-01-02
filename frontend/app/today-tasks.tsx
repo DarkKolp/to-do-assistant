@@ -57,10 +57,13 @@ export function Title({ task, onEdit }: { task: Task; onEdit: Edit }) {
 		<b>
 			<button
 				type="button"
-				id={`title-${task.id}`}
 				className={styles.open}
 				aria-haspopup="dialog"
-				onClick={() => onEdit(task)}
+				onClick={(event) => {
+					// Safari does not focus a tapped button, so nothing would return here.
+					event.currentTarget.focus();
+					onEdit(task);
+				}}
 			>
 				{task.title}
 			</button>
@@ -334,11 +337,13 @@ function Ending({
 	task,
 	routine,
 	act,
+	onEdit,
 }: {
 	task: Task;
 	/** The routine it is a step of. */
 	routine?: string;
 	act: Act;
+	onEdit: Edit;
 }) {
 	const [weekdays, setWeekdays] = useState<number[]>();
 	const path = { task_id: task.id };
@@ -390,7 +395,11 @@ function Ending({
 	return (
 		<li className={ui.row}>
 			<div className={ui.tx}>
-				<b>{task.title}</b>
+				{task.routine_id === null ? (
+					<Title task={task} onEdit={onEdit} />
+				) : (
+					<b>{task.title}</b>
+				)}
 				<small className={styles.sub}>
 					{routine ? `${routine}, ` : ""}
 					{weekdays ? `${when(weekdays)}, ` : ""}a última é a{" "}
@@ -482,6 +491,7 @@ export function Pending({
 									data.routines.find((r) => r.id === task.routine_id)?.name
 								}
 								act={act}
+								onEdit={onEdit}
 							/>
 						))}
 					</ul>
