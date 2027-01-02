@@ -637,6 +637,11 @@
 	color: var(--hoje-txt);
 }
 
+.more[aria-disabled="true"] {
+	color: var(--mut);
+	cursor: default;
+}
+
 /* The end of the page, and what has the focus, stay above the field. */
 .page:has(.bar) {
 	padding-bottom: calc(24px + 65px);

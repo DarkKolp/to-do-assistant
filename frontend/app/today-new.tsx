@@ -1,9 +1,9 @@
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
 import styles from "./page.module.css";
 import { useAccount } from "./session";
 import { type Create, TaskSheet } from "./task-sheet";
-import { type Act, createTask, ownSpace } from "./today-data";
+import { type Act, createTask, ownSpace, unsaved } from "./today-data";
 
 /** The title and Enter, for today; "Opções" for the rest. */
 export function NewTask({
@@ -16,17 +16,28 @@ export function NewTask({
 	act: Act;
 }) {
 	const home = ownSpace(useAccount().spaces);
-	const [title, setTitle] = useState("");
+	const [title, setTitle] = useState(() => unsaved.get(home.id) ?? "");
 	const [open, setOpen] = useState(false);
 	const [sending, setSending] = useState(false);
 	// A ref: a second Enter can arrive before the state is drawn.
 	const locked = useRef(false);
 	const options = useRef<HTMLButtonElement>(null);
+	const here = useRef(true);
+
+	useEffect(() => {
+		here.current = true;
+		// It is in the field now.
+		unsaved.delete(home.id);
+		return () => {
+			here.current = false;
+		};
+	}, [home.id]);
 
 	const create: Create = (draft, sheet) => {
 		if (locked.current) return;
 		locked.current = true;
 		setSending(true);
+		const typed = title;
 		let said = "";
 		// No change to the day: a new task has no id until the API answers.
 		act(
@@ -34,10 +45,13 @@ export function NewTask({
 			async () => {
 				try {
 					said = await createTask(draft, today);
-					// What was typed while it was being saved stays.
-					setTitle((now) => (now.trim() === draft.title ? "" : now));
+					// What was typed after it while it was being saved stays.
+					setTitle((now) =>
+						now.startsWith(typed) ? now.slice(typed.length) : now,
+					);
 					sheet?.done();
 				} catch (error) {
+					if (!here.current) unsaved.set(home.id, draft.title);
 					// An open sheet says it itself; without one, the messages do.
 					if (!sheet?.failed(error)) throw error;
 				} finally {
@@ -77,7 +91,12 @@ export function NewTask({
 						ref={options}
 						type="button"
 						className={styles.more}
-						onClick={() => setOpen(true)}
+						// A save on its way would be answered behind the sheet. Not
+						// `disabled`: the focus comes back here.
+						aria-disabled={sending}
+						onClick={() => {
+							if (!locked.current) setOpen(true);
+						}}
 					>
 						Opções
 					</button>

@@ -229,6 +229,12 @@ const failure = (error: unknown) =>
 		? "Já não existe, ou deixaste de ter acesso."
 		: "Não consegui guardar. Ficou como estava.";
 
+/**
+ * A title that failed to save after its page was gone, for the next one. By the
+ * personal space, so nobody else who signs in here sees it.
+ */
+export const unsaved = new Map<number, string>();
+
 // Outside the page: a save still on its way when it goes is waited for by the next one.
 // It never rejects, so a save that failed does not stop those behind it.
 let queue = Promise.resolve();
@@ -257,6 +263,10 @@ export function useToday(
 		let day: string;
 		// Asked before a save ends, the day would not have it.
 		await queue;
+		if (unsaved.has(ownSpace(spaces)?.id)) {
+			const text = "Não consegui criar a tarefa. O título ficou no campo.";
+			setMessage({ error: true, text });
+		}
 		try {
 			const answer = await ok(api.GET("/today"));
 			if (!Array.isArray(answer.tasks)) throw new Error("not a day");

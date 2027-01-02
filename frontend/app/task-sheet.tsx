@@ -45,8 +45,9 @@ const focus = (element: HTMLElement | null) => element?.focus();
 const reveal = (element: HTMLElement | null) =>
 	element?.scrollIntoView({ block: "nearest" });
 
-/** Why the API would refuse this repetition, or nothing. 0 is Monday. */
+/** What is wrong with the repetition asked for, or nothing. 0 is Monday. */
 function wrongRepeat(day: string, until: string, weekdays: number[]) {
+	if (!weekdays.length) return until ? "Escolhe em que dias se repete." : "";
 	if (!until) return "Escolhe até que dia se repete.";
 	if (until < day) return "O último dia é antes do primeiro.";
 	const span = (Date.parse(until) - Date.parse(day)) / 86_400_000 + 1;
@@ -110,7 +111,7 @@ function Tags({
 	const [created, setCreated] = useState<Tag[]>([]);
 	const [adding, setAdding] = useState(false);
 	const [error, setError] = useState("");
-	const saving = useRef(false);
+	const [saving, setSaving] = useState(false);
 	const here = useRef(false);
 
 	useEffect(() => {
@@ -130,8 +131,8 @@ function Tags({
 	const picked = new Set(chosen.map((tag) => tag.id));
 
 	async function add() {
-		if (!name.trim() || saving.current) return;
-		saving.current = true;
+		if (!name.trim() || saving) return;
+		setSaving(true);
 		setError("");
 		try {
 			const tag = await createTag(space, name.trim());
@@ -141,7 +142,7 @@ function Tags({
 			onChange((list) =>
 				list.some((one) => one.id === tag.id) ? list : [...list, tag],
 			);
-			onName((now) => (now === name ? "" : now));
+			onName("");
 		} catch (caught) {
 			setError(
 				left(caught)
@@ -149,7 +150,7 @@ function Tags({
 					: "Não consegui criar a tag.",
 			);
 		} finally {
-			saving.current = false;
+			setSaving(false);
 		}
 	}
 
@@ -200,6 +201,8 @@ function Tags({
 						autoComplete="off"
 						enterKeyHint="done"
 						value={name}
+						// Changed now, the name on its way would not go with the task.
+						readOnly={saving}
 						onChange={(event) => onName(event.target.value)}
 						onKeyDown={(event) => {
 							if (event.key !== "Enter") return;
@@ -251,7 +254,9 @@ export function TaskSheet({
 	const { spaces } = useAccount();
 	const dialog = useRef<HTMLDialogElement>(null);
 	const what = useRef<HTMLInputElement>(null);
-	const [day, setDay] = useState(today);
+	// Only a chosen day is kept: left open past midnight, it moves with today.
+	const [picked, setDay] = useState<string>();
+	const day = picked ?? today;
 	const [time, setTime] = useState("");
 	const [space, setSpace] = useState(() => ownSpace(spaces).id);
 	const [tags, setTags] = useState<Tag[]>([]);
@@ -272,9 +277,7 @@ export function TaskSheet({
 		event.preventDefault();
 		const problem = !title.trim()
 			? "Escreve o que tens de fazer."
-			: weekdays.length
-				? wrongRepeat(day, until, weekdays)
-				: "";
+			: wrongRepeat(day, until, weekdays);
 		setError(problem);
 		if (!title.trim()) what.current?.focus();
 		if (problem) return;
@@ -450,7 +453,7 @@ export function TaskSheet({
 						Enter para criar, Esc para fechar
 					</span>
 					<button type="submit" className={ui.btn} disabled={sending}>
-						Criar tarefa
+						{sending ? "A criar…" : "Criar tarefa"}
 					</button>
 				</div>
 			</form>
