@@ -1,0 +1,565 @@
+import { randomUUID } from "node:crypto";
+import {
+	type APIRequestContext,
+	expect,
+	type Page,
+	type Route,
+	test,
+} from "@playwright/test";
+import type { Asked, World } from "./fake-api";
+import { alert, answer, fakeSupabase, submit, user } from "./helpers";
+
+const FAKE = "http://127.0.0.1:3101/world";
+const HOME = 1;
+const MINE = 2;
+const spaces: World["spaces"] = [
+	{ id: HOME, name: "Casa da Praia", kind: "shared" },
+	{ id: MINE, name: "Só minha", kind: "personal" },
+];
+// A Monday, 10:00 in Lisbon.
+const DAY = "2027-01-04";
+const NOW = `${DAY}T10:00:00Z`;
+
+test.use({ viewport: { width: 375, height: 812 } });
+
+const task = (id: number, title: string): World["tasks"][number] => ({
+	id,
+	space_id: MINE,
+	title,
+	day: DAY,
+	time: null,
+	done: false,
+	series_id: null,
+	routine_id: null,
+	tags: [],
+});
+const tag = (id: number, name: string) => ({ id, name, description: null });
+
+/** Seeds a world, signs in to it at "/" and waits for the day. */
+async function open(
+	page: Page,
+	request: APIRequestContext,
+	seed: Partial<World> = {},
+) {
+	const name = randomUUID();
+	const world: World = {
+		day: DAY,
+		spaces,
+		tasks: [],
+		ending: [],
+		repetitions: {},
+		routines: [],
+		counts: {},
+		...seed,
+	};
+	await request.post(`${FAKE}/${name}`, { data: world });
+	await page.clock.setFixedTime(NOW);
+	await fakeSupabase(
+		page,
+		() => `invented-day.${name}.1`,
+		() => user,
+		() => Date.parse(NOW),
+	);
+	await page.goto("/");
+	await submit(page);
+	await expect(field(page)).toBeVisible();
+	/** What was sent, without the token. */
+	const sent = async () =>
+		((await (await request.get(`${FAKE}/${name}`)).json()) as Asked[]).map(
+			({ method, path, body }) => ({ method, path, body }),
+		);
+	return { sent };
+}
+
+const field = (page: Page) =>
+	page.getByRole("textbox", { name: "Nova tarefa para hoje" });
+const list = (page: Page) =>
+	page.getByRole("region", { name: "Tarefas", exact: true });
+const ring = (page: Page) =>
+	page
+		.getByRole("list", { name: "O dia em resumo" })
+		.getByRole("listitem")
+		.first();
+const options = (page: Page) =>
+	page.getByRole("button", { name: "Opções", exact: true });
+const sheet = (page: Page) => page.getByRole("dialog", { name: "Nova tarefa" });
+const inSheet = (page: Page, name: string) =>
+	sheet(page).getByRole("button", { name, exact: true });
+const what = (page: Page) => sheet(page).getByLabel("Título");
+const dayField = (page: Page) => sheet(page).getByLabel("Dia", { exact: true });
+const timeField = (page: Page) => sheet(page).getByLabel("Hora, se tiver");
+const until = (page: Page) => sheet(page).getByLabel("Até", { exact: true });
+const fold = (page: Page, name: "Tags" | "Repetir") =>
+	sheet(page).locator("summary").filter({ hasText: name });
+const create = (page: Page) => inSheet(page, "Criar tarefa");
+
+async function openSheet(page: Page, title: string) {
+	await field(page).fill(title);
+	await options(page).click();
+	await expect(sheet(page)).toBeVisible();
+}
+
+const post = (path: string, body: unknown) => ({ method: "POST", path, body });
+const plain = (title: string) =>
+	post("/tasks", { space_id: MINE, title, day: DAY, tag_ids: [] });
+
+/** Holds the requests that match until `release`, then lets them through. */
+async function hold(page: Page, url: string | RegExp) {
+	let release = () => {};
+	const held = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let count = 0;
+	await page.route(url, async (route: Route) => {
+		count++;
+		await held;
+		await route.continue();
+	});
+	return { release, count: () => count };
+}
+
+test("Enter creates for today in the personal space, and again at once", async ({
+	page,
+	request,
+}) => {
+	const { sent } = await open(page, request, {
+		tasks: [task(1, "Comprar pilhas")],
+	});
+	await expect(ring(page)).toContainText("0/1");
+	await field(page).fill("  Regar os vasos ");
+	await field(page).press("Enter");
+	await expect(page.getByText("Criada: Regar os vasos")).toBeVisible();
+	await expect(list(page)).toContainText("Regar os vasos");
+	await expect(ring(page)).toContainText("0/2");
+	await expect(field(page)).toHaveValue("");
+	await expect(field(page)).toBeFocused();
+	await page.keyboard.type("Levar o vidro");
+	await page.keyboard.press("Enter");
+	await expect(ring(page)).toContainText("0/3");
+	expect(await sent()).toEqual([
+		plain("Regar os vasos"),
+		plain("Levar o vidro"),
+	]);
+	await page.reload();
+	await expect(list(page)).toContainText("Regar os vasos");
+	await expect(list(page)).toContainText("Levar o vidro");
+});
+
+test("two quick Enters create one, newer text stays, spaces send nothing", async ({
+	page,
+	request,
+}) => {
+	const { sent } = await open(page, request);
+	const slow = await hold(page, "**/api/tasks");
+	await field(page).fill("Regar os vasos");
+	await field(page).press("Enter");
+	await field(page).press("Enter");
+	await expect.poll(slow.count).toBe(1);
+	// Not emptied before the API says yes.
+	await expect(field(page)).toHaveValue("Regar os vasos");
+	await field(page).fill("Levar o vidro");
+	slow.release();
+	await expect(page.getByText("Criada: Regar os vasos")).toBeVisible();
+	await expect(list(page)).toContainText("Regar os vasos");
+	await expect(field(page)).toHaveValue("Levar o vidro");
+	await expect(page.getByText("A guardar…")).toHaveCount(0);
+	expect(await sent()).toEqual([plain("Regar os vasos")]);
+
+	await field(page).fill("   ");
+	await field(page).press("Enter");
+	// Nothing should be asked, so there is nothing to wait for.
+	await page.waitForTimeout(500);
+	expect(slow.count()).toBe(1);
+});
+
+test("a failure keeps the text and says so, the next Enter creates it", async ({
+	page,
+	request,
+}) => {
+	const { sent } = await open(page, request);
+	await page.route("**/api/tasks", (route) =>
+		answer(route, 500, { detail: "Invented" }),
+	);
+	await field(page).fill("Regar os vasos");
+	await field(page).press("Enter");
+	await expect(alert(page)).toHaveText(
+		"Não consegui guardar. Ficou como estava.",
+	);
+	await expect(field(page)).toHaveValue("Regar os vasos");
+	await expect(field(page)).toBeFocused();
+	await page.unroute("**/api/tasks");
+	await field(page).press("Enter");
+	await expect(list(page)).toContainText("Regar os vasos");
+	await expect(field(page)).toHaveValue("");
+	await expect(alert(page)).toHaveCount(0);
+	expect(await sent()).toEqual([plain("Regar os vasos")]);
+});
+
+test("the sheet creates with day, hour, space, an old tag and a new one", async ({
+	page,
+	request,
+}) => {
+	const { sent } = await open(page, request, {
+		tags: { [HOME]: [tag(7, "praia")] },
+	});
+	await openSheet(page, "Levar o carro");
+	await expect(what(page)).toHaveValue("Levar o carro");
+	await expect(what(page)).toBeFocused();
+	await dayField(page).fill("2027-01-08");
+	await timeField(page).fill("14:30");
+	await inSheet(page, "Casa da Praia").click();
+	await fold(page, "Tags").click();
+	await inSheet(page, "praia").click();
+	await inSheet(page, "Nova tag").click();
+	await sheet(page).getByLabel("Nova tag").fill(" oficina ");
+	await sheet(page).getByLabel("Nova tag").press("Enter");
+	await expect(inSheet(page, "oficina")).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
+	await create(page).click();
+	await expect(
+		page.getByText("Criada para sex, 8 jan: Levar o carro"),
+	).toBeVisible();
+	await expect(sheet(page)).toHaveCount(0);
+	await expect(field(page)).toHaveValue("");
+	await expect(options(page)).toBeFocused();
+	await expect(list(page)).toContainText("Nada para hoje.");
+	expect(await sent()).toEqual([
+		post("/tags", { space_id: HOME, name: "oficina" }),
+		post("/tasks", {
+			space_id: HOME,
+			title: "Levar o carro",
+			day: "2027-01-08",
+			time: "14:30",
+			tag_ids: [7, 501],
+		}),
+	]);
+});
+
+test("a repetition is refused in Portuguese until it can be created", async ({
+	page,
+	request,
+}) => {
+	const { sent } = await open(page, request);
+	await openSheet(page, "Regar os vasos");
+	await fold(page, "Repetir").click();
+	await inSheet(page, "Domingo").click();
+	const refused = async (end: string, why: string) => {
+		await until(page).fill(end);
+		await create(page).click();
+		await expect(alert(page)).toHaveText(why);
+		await expect(what(page)).toHaveValue("Regar os vasos");
+	};
+	await refused("", "Escolhe até que dia se repete.");
+	await refused("2027-01-03", "O último dia é antes do primeiro.");
+	// 367 days, counting both ends.
+	await refused("2028-01-05", "A repetição não pode passar de 366 dias.");
+	await refused(
+		"2027-01-08",
+		"Nenhum dos dias escolhidos calha entre essas datas.",
+	);
+	expect(await sent()).toEqual([]);
+
+	await inSheet(page, "Domingo").click();
+	await inSheet(page, "Quinta").click();
+	await inSheet(page, "Terça").click();
+	await until(page).fill("2027-01-15");
+	await create(page).click();
+	await expect(
+		page.getByText("Criada em 4 dias, o primeiro ter, 5 jan: Regar os vasos"),
+	).toBeVisible();
+	const repeat = (weekdays: number[], end: string, title: string) =>
+		post("/tasks/repeat", {
+			space_id: MINE,
+			title,
+			day: DAY,
+			time: null,
+			tag_ids: [],
+			weekdays,
+			until: end,
+		});
+
+	// 366 days pass.
+	await openSheet(page, "Pôr o lixo");
+	await fold(page, "Repetir").click();
+	await inSheet(page, "Segunda").click();
+	await until(page).fill("2028-01-04");
+	await create(page).click();
+	await expect(
+		page.getByText("Criada em 53 dias, o primeiro hoje, 4 jan: Pôr o lixo"),
+	).toBeVisible();
+	await expect(list(page)).toContainText("Pôr o lixo");
+	expect(await sent()).toEqual([
+		repeat([1, 3], "2027-01-15", "Regar os vasos"),
+		repeat([0], "2028-01-04", "Pôr o lixo"),
+	]);
+});
+
+test("tags belong to the space on screen; Enter in one does not create the task", async ({
+	page,
+	request,
+}) => {
+	const { sent } = await open(page, request, {
+		tags: { [MINE]: [tag(3, "recados")], [HOME]: [tag(7, "praia")] },
+	});
+	const mine = await hold(page, `**/api/tags?space_id=${MINE}`);
+	await openSheet(page, "Levar o carro");
+	await expect.poll(mine.count).toBeGreaterThan(0);
+	await inSheet(page, "Casa da Praia").click();
+	await fold(page, "Tags").click();
+	await expect(inSheet(page, "praia")).toBeVisible();
+	// The personal space answers late: its tags are not of this one.
+	const late = page.waitForResponse(`**/api/tags?space_id=${MINE}`);
+	mine.release();
+	await (await late).finished();
+	await page.waitForTimeout(300);
+	await expect(inSheet(page, "recados")).toHaveCount(0);
+	await inSheet(page, "praia").click();
+	await expect(fold(page, "Tags")).toContainText("praia");
+
+	await inSheet(page, "Só minha").click();
+	await expect(fold(page, "Tags")).toContainText("nenhuma");
+	await fold(page, "Tags").click();
+	await expect(inSheet(page, "recados")).toBeVisible();
+	await expect(inSheet(page, "praia")).toHaveCount(0);
+	await inSheet(page, "Nova tag").click();
+	await sheet(page).getByLabel("Nova tag").fill("recados");
+	await sheet(page).getByLabel("Nova tag").press("Enter");
+	await expect(inSheet(page, "recados")).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
+	await expect(inSheet(page, "recados")).toHaveCount(1);
+	await expect(sheet(page)).toBeVisible();
+	expect(await sent()).toEqual([
+		post("/tags", { space_id: MINE, name: "recados" }),
+	]);
+
+	// A tag still on its way when the space changes is not taken along.
+	const slow = await hold(page, "**/api/tags");
+	await sheet(page).getByLabel("Nova tag").fill("cave");
+	await sheet(page).getByLabel("Nova tag").press("Enter");
+	await expect.poll(slow.count).toBe(1);
+	await inSheet(page, "Casa da Praia").click();
+	const made = page.waitForResponse("**/api/tags");
+	slow.release();
+	await (await made).finished();
+	await page.waitForTimeout(300);
+	await expect(fold(page, "Tags")).toContainText("nenhuma");
+	await create(page).click();
+	await expect(sheet(page)).toHaveCount(0);
+	expect((await sent()).at(-1)).toEqual(
+		post("/tasks", {
+			space_id: HOME,
+			title: "Levar o carro",
+			day: DAY,
+			time: null,
+			tag_ids: [],
+		}),
+	);
+});
+
+test("tags that do not load still let the task be created", async ({
+	page,
+	request,
+}) => {
+	const { sent } = await open(page, request);
+	await page.route("**/api/tags?*", (route) =>
+		answer(route, 500, { detail: "Invented" }),
+	);
+	await openSheet(page, "Levar o carro");
+	await expect(fold(page, "Tags")).toContainText("não carregaram");
+	await fold(page, "Tags").click();
+	await expect(sheet(page)).toContainText(
+		"Não consegui carregar as tags. Podes criar a tarefa sem elas.",
+	);
+	await what(page).press("Enter");
+	await expect(list(page)).toContainText("Levar o carro");
+	expect(await sent()).toHaveLength(1);
+});
+
+test("a sheet that fails keeps everything, then works", async ({
+	page,
+	request,
+}) => {
+	const { sent } = await open(page, request, {
+		tags: { [HOME]: [tag(7, "praia")] },
+	});
+	await openSheet(page, "Levar o carro");
+	await dayField(page).fill("2027-01-08");
+	await timeField(page).fill("14:30");
+	await inSheet(page, "Casa da Praia").click();
+	await fold(page, "Tags").click();
+	await inSheet(page, "praia").click();
+	await fold(page, "Repetir").click();
+	await inSheet(page, "Sexta").click();
+	await until(page).fill("2027-01-15");
+	for (const [status, said] of [
+		[500, "Não consegui criar a tarefa. Tenta outra vez."],
+		[404, "Já não estás nesse espaço. A tarefa não foi criada."],
+	] as const) {
+		await page.route("**/api/tasks/repeat", (route) =>
+			answer(route, status, { detail: "Invented" }),
+		);
+		await create(page).click();
+		// Once, in the sheet: the page does not say it too.
+		await expect(alert(page)).toHaveText(said);
+		await expect(create(page)).toBeEnabled();
+		await expect(what(page)).toHaveValue("Levar o carro");
+		await expect(dayField(page)).toHaveValue("2027-01-08");
+		await expect(timeField(page)).toHaveValue("14:30");
+		await expect(inSheet(page, "Casa da Praia")).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
+		await expect(inSheet(page, "praia")).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
+		await expect(inSheet(page, "Sexta")).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
+		await expect(until(page)).toHaveValue("2027-01-15");
+		await page.unroute("**/api/tasks/repeat");
+	}
+	await create(page).click();
+	await expect(
+		page.getByText("Criada em 2 dias, o primeiro sex, 8 jan: Levar o carro"),
+	).toBeVisible();
+	await expect(sheet(page)).toHaveCount(0);
+	await expect(field(page)).toHaveValue("");
+	expect(await sent()).toHaveLength(1);
+});
+
+test("Esc and the button close the sheet, keep the title and forget the rest", async ({
+	page,
+	request,
+}) => {
+	const { sent } = await open(page, request, {
+		tags: { [HOME]: [tag(7, "praia")] },
+	});
+	await openSheet(page, "Levar");
+	for (const close of [
+		() => page.keyboard.press("Escape"),
+		() => inSheet(page, "Fechar sem criar").click(),
+	]) {
+		await what(page).fill("Levar o carro");
+		await dayField(page).fill("2027-01-08");
+		await timeField(page).fill("14:30");
+		await inSheet(page, "Casa da Praia").click();
+		await fold(page, "Tags").click();
+		await inSheet(page, "praia").click();
+		await fold(page, "Repetir").click();
+		await inSheet(page, "Sexta").click();
+		await until(page).fill("2027-01-15");
+		await close();
+		await expect(sheet(page)).toHaveCount(0);
+		await expect(field(page)).toHaveValue("Levar o carro");
+		await expect(options(page)).toBeFocused();
+
+		await options(page).click();
+		await expect(what(page)).toHaveValue("Levar o carro");
+		await expect(dayField(page)).toHaveValue(DAY);
+		await expect(timeField(page)).toHaveValue("");
+		await expect(inSheet(page, "Só minha")).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
+		await expect(fold(page, "Tags")).toContainText("nenhuma");
+		await expect(fold(page, "Repetir")).toContainText("Não se repete");
+		await expect(until(page)).toHaveValue("");
+	}
+	expect(await sent()).toEqual([]);
+});
+
+const long = (start: string) => `${start} ${"abobrinha".repeat(14)}`;
+
+for (const [width, height] of [
+	[375, 812],
+	[900, 812],
+	[1280, 812],
+	[375, 560],
+]) {
+	test(`long texts at ${width}x${height}: the field and the full sheet fit`, async ({
+		page,
+		request,
+	}) => {
+		await page.setViewportSize({ width, height });
+		const { sent } = await open(page, request, {
+			spaces: [
+				{ id: HOME, name: long("Casa"), kind: "shared" },
+				{ id: MINE, name: long("Minha"), kind: "personal" },
+			],
+			tasks: Array.from({ length: 14 }, (_, i) => task(i, `Recado ${i}`)),
+			tags: { [MINE]: [tag(3, long("etiqueta"))] },
+		});
+		const noSideways = async () =>
+			expect(
+				await page.evaluate(() => document.documentElement.scrollWidth),
+			).toBeLessThanOrEqual(width);
+		await field(page).fill(long("Título"));
+		await noSideways();
+		if (width < 900) {
+			await page.evaluate(() =>
+				window.scrollTo(0, document.documentElement.scrollHeight),
+			);
+			const last = await page
+				.getByRole("main")
+				.getByRole("region")
+				.last()
+				.boundingBox();
+			const bar = await page
+				.locator("form")
+				.filter({ has: field(page) })
+				.boundingBox();
+			if (!last || !bar) throw new Error("not on screen");
+			expect(last.y + last.height).toBeLessThanOrEqual(bar.y);
+		}
+
+		await options(page).click();
+		await fold(page, "Tags").click();
+		await inSheet(page, long("etiqueta")).click();
+		await inSheet(page, "Nova tag").click();
+		await fold(page, "Repetir").click();
+		await inSheet(page, "Segunda").click();
+		// A refusal on screen makes the sheet as tall as it gets.
+		await create(page).click();
+		await expect(alert(page)).toBeVisible();
+		await noSideways();
+		expect(
+			await sheet(page).evaluate((one) => one.scrollWidth - one.clientWidth),
+		).toBe(0);
+		for (const control of await sheet(page).locator("button, input").all()) {
+			const box = await control.boundingBox();
+			if (!box) continue;
+			expect(box.x).toBeGreaterThanOrEqual(0);
+			expect(box.x + box.width).toBeLessThanOrEqual(width);
+		}
+		await until(page).fill("2027-01-11");
+		await create(page).scrollIntoViewIfNeeded();
+		await expect(create(page)).toBeInViewport({ ratio: 1 });
+		await create(page).click();
+		await expect(sheet(page)).toHaveCount(0);
+		expect(await sent()).toHaveLength(1);
+		await noSideways();
+	});
+}
+
+test("a save on its way survives a visit to Perfil", async ({
+	page,
+	request,
+}) => {
+	const { sent } = await open(page, request);
+	const slow = await hold(page, "**/api/tasks");
+	await field(page).fill("Regar os vasos");
+	await field(page).press("Enter");
+	await expect.poll(slow.count).toBe(1);
+	await page.getByRole("link", { name: "Perfil" }).click();
+	await page.getByRole("link", { name: "Hoje" }).click();
+	await expect(page.getByText("A carregar…")).toBeVisible();
+	slow.release();
+	await expect(list(page)).toContainText("Regar os vasos");
+	expect(await sent()).toEqual([plain("Regar os vasos")]);
+});
