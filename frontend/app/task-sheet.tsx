@@ -20,13 +20,14 @@ type Tag = Schemas["TagOut"];
 export type Create = (
 	draft: Draft,
 	sheet?: {
-		done: () => void;
+		/** Answers whether the sheet was still there. */
+		done: () => boolean;
 		/** False when the sheet is gone and someone else has to say it. */
 		failed: (error: unknown) => boolean;
 	},
 ) => void;
 
-const WEEKDAYS = [
+export const WEEKDAYS = [
 	"Segunda",
 	"Terça",
 	"Quarta",
@@ -41,19 +42,22 @@ const left = (error: unknown) =>
 	error instanceof ApiError && error.status === 404;
 
 // Stable, so each runs once: when its element appears.
-const focus = (element: HTMLElement | null) => element?.focus();
-const reveal = (element: HTMLElement | null) =>
+export const focus = (element: HTMLElement | null) => element?.focus();
+export const reveal = (element: HTMLElement | null) =>
 	element?.scrollIntoView({ block: "nearest" });
 
-/** What is wrong with the repetition asked for, or nothing. 0 is Monday. */
-function wrongRepeat(day: string, until: string, weekdays: number[]) {
+/** 0 is Monday. */
+export const weekdayOf = (day: string) => (new Date(day).getUTCDay() + 6) % 7;
+
+/** What is wrong with the repetition asked for, or nothing. */
+export function wrongRepeat(day: string, until: string, weekdays: number[]) {
 	if (!weekdays.length)
 		return until ? "Escolhe em que dias se repete, ou apaga o último dia." : "";
 	if (!until) return "Escolhe até que dia se repete.";
 	if (until < day) return "O último dia é antes do primeiro.";
 	const span = (Date.parse(until) - Date.parse(day)) / 86_400_000 + 1;
 	if (span > 366) return "A repetição não pode passar de 366 dias.";
-	const first = (new Date(day).getUTCDay() + 6) % 7;
+	const first = weekdayOf(day);
 	if (!weekdays.some((weekday) => (weekday - first + 7) % 7 < span)) {
 		return "Nenhum dos dias escolhidos calha entre essas datas.";
 	}
@@ -61,7 +65,7 @@ function wrongRepeat(day: string, until: string, weekdays: number[]) {
 }
 
 /** A drawn button with the native picker over all of it. */
-function Picker({
+export function Picker({
 	icon,
 	text,
 	className = "",
@@ -91,15 +95,47 @@ function Picker({
 }
 
 // A year of five digits, typed by hand, is no date: the last one stays.
-const isDay = (value: string) => value.length === 10;
+export const isDay = (value: string) => value.length === 10;
+
+export function Weekdays({
+	chosen,
+	onChange,
+}: {
+	chosen: number[];
+	onChange: (weekdays: number[]) => void;
+}) {
+	return (
+		<fieldset className={styles.weekdays} aria-label="Dias em que se repete">
+			{WEEKDAYS.map((name, index) => (
+				<button
+					key={name}
+					type="button"
+					aria-label={name}
+					aria-pressed={chosen.includes(index)}
+					onClick={() =>
+						onChange(
+							chosen.includes(index)
+								? chosen.filter((one) => one !== index)
+								: [...chosen, index].sort(),
+						)
+					}
+				>
+					{short(index)}
+				</button>
+			))}
+		</fieldset>
+	);
+}
 
 /** The tags of one space: give it the space as `key`. */
-function Tags({
+export function Tags({
 	space,
 	chosen,
 	onChange,
 	name,
 	onName,
+	label,
+	has = [],
 }: {
 	space: number;
 	chosen: Tag[];
@@ -107,9 +143,13 @@ function Tags({
 	/** Of the new tag: the sheet's, so that it is not lost without Enter. */
 	name: string;
 	onName: Dispatch<SetStateAction<string>>;
+	/** Given when editing: the chips stay open under it. */
+	label?: string;
+	/** What the task has already: shown even if the list does not load. */
+	has?: Tag[];
 }) {
 	const [fetched, setFetched] = useState<Tag[] | "failed">();
-	const [created, setCreated] = useState<Tag[]>([]);
+	const [created, setCreated] = useState<Tag[]>(has);
 	const [adding, setAdding] = useState(false);
 	const [error, setError] = useState("");
 	const [saving, setSaving] = useState(false);
@@ -155,6 +195,85 @@ function Tags({
 		}
 	}
 
+	const list = (
+		<fieldset className={styles.chips} aria-label={label ?? "Tags"}>
+			{fetched === "failed" ? (
+				<p className={ui.mut}>
+					Não consegui carregar as tags.{" "}
+					{label ? "Podes guardar o resto." : "Podes criar a tarefa sem elas."}
+				</p>
+			) : fetched ? null : (
+				<p role="status" className={ui.mut}>
+					A carregar…
+				</p>
+			)}
+			{chips.map((tag) => (
+				<button
+					key={tag.id}
+					type="button"
+					className={styles.chip}
+					aria-pressed={picked.has(tag.id)}
+					onClick={() =>
+						onChange((list) =>
+							picked.has(tag.id)
+								? list.filter((one) => one.id !== tag.id)
+								: [...list, tag],
+						)
+					}
+				>
+					{tag.name}
+				</button>
+			))}
+			{adding ? (
+				<input
+					ref={focus}
+					className={`${styles.chip} ${styles.naming}`}
+					aria-label="Nova tag"
+					placeholder="Nome e Enter"
+					maxLength={40}
+					autoComplete="off"
+					enterKeyHint="done"
+					value={name}
+					// Changed now, the name on its way would not go with the task.
+					readOnly={saving}
+					onChange={(event) => onName(event.target.value)}
+					onKeyDown={(event) => {
+						if (event.key !== "Enter") return;
+						// Enter here is for the tag, not for the task.
+						event.preventDefault();
+						add();
+					}}
+				/>
+			) : (
+				<button
+					type="button"
+					className={`${styles.chip} ${styles.add}`}
+					onClick={() => setAdding(true)}
+				>
+					<Icon name="plus" />
+					Nova tag
+				</button>
+			)}
+			{error ? (
+				<p role="alert" className={`${ui.notice} ${ui.error}`}>
+					<Icon name="warning" />
+					<span>{error}</span>
+				</p>
+			) : null}
+		</fieldset>
+	);
+
+	if (label) {
+		return (
+			<div className={styles.field}>
+				<span className={styles.label} aria-hidden="true">
+					{label}
+				</span>
+				{list}
+			</div>
+		);
+	}
+
 	return (
 		<details>
 			<summary className={styles.row}>
@@ -165,70 +284,7 @@ function Tags({
 				</span>
 				<Icon name="down" />
 			</summary>
-			<fieldset className={styles.chips} aria-label="Tags">
-				{fetched === "failed" ? (
-					<p className={ui.mut}>
-						Não consegui carregar as tags. Podes criar a tarefa sem elas.
-					</p>
-				) : fetched ? null : (
-					<p role="status" className={ui.mut}>
-						A carregar…
-					</p>
-				)}
-				{chips.map((tag) => (
-					<button
-						key={tag.id}
-						type="button"
-						className={styles.chip}
-						aria-pressed={picked.has(tag.id)}
-						onClick={() =>
-							onChange((list) =>
-								picked.has(tag.id)
-									? list.filter((one) => one.id !== tag.id)
-									: [...list, tag],
-							)
-						}
-					>
-						{tag.name}
-					</button>
-				))}
-				{adding ? (
-					<input
-						ref={focus}
-						className={`${styles.chip} ${styles.naming}`}
-						aria-label="Nova tag"
-						placeholder="Nome e Enter"
-						maxLength={40}
-						autoComplete="off"
-						enterKeyHint="done"
-						value={name}
-						// Changed now, the name on its way would not go with the task.
-						readOnly={saving}
-						onChange={(event) => onName(event.target.value)}
-						onKeyDown={(event) => {
-							if (event.key !== "Enter") return;
-							// Enter here is for the tag, not for the task.
-							event.preventDefault();
-							add();
-						}}
-					/>
-				) : (
-					<button
-						type="button"
-						className={`${styles.chip} ${styles.add}`}
-						onClick={() => setAdding(true)}
-					>
-						<Icon name="plus" />
-						Nova tag
-					</button>
-				)}
-				{error ? (
-					<p role="alert" className={`${ui.notice} ${ui.error}`}>
-						<Icon name="warning" />
-						<span>{error}</span>
-					</p>
-				) : null}
-			</fieldset>
+			{list}
 		</details>
 	);
 }
@@ -241,6 +297,8 @@ export function TaskSheet({
 	title,
 	onTitle,
 	today,
+	on = today,
+	warning = "",
 	sending,
 	onCreate,
 	onClose,
@@ -248,6 +306,10 @@ export function TaskSheet({
 	title: string;
 	onTitle: (title: string) => void;
 	today: string;
+	/** The day it starts on. */
+	on?: string;
+	/** Said as it opens. */
+	warning?: string;
 	sending: boolean;
 	onCreate: Create;
 	onClose: () => void;
@@ -257,14 +319,14 @@ export function TaskSheet({
 	const what = useRef<HTMLInputElement>(null);
 	// Only a chosen day is kept: left open past midnight, it moves with today.
 	const [picked, setDay] = useState<string>();
-	const day = picked ?? today;
+	const day = picked ?? on;
 	const [time, setTime] = useState("");
 	const [space, setSpace] = useState(() => ownSpace(spaces).id);
 	const [tags, setTags] = useState<Tag[]>([]);
 	const [newTag, setNewTag] = useState("");
 	const [weekdays, setWeekdays] = useState<number[]>([]);
 	const [until, setUntil] = useState("");
-	const [error, setError] = useState("");
+	const [error, setError] = useState(warning);
 
 	useEffect(() => {
 		dialog.current?.showModal();
@@ -293,7 +355,11 @@ export function TaskSheet({
 				repeat: weekdays.length ? { weekdays, until } : undefined,
 			},
 			{
-				done: () => dialog.current?.close(),
+				done: () => {
+					const open = !!dialog.current?.open;
+					dialog.current?.close();
+					return open;
+				},
 				failed: (caught) => {
 					if (!dialog.current?.open) return false;
 					setError(
@@ -405,29 +471,13 @@ export function TaskSheet({
 							</span>
 							<Icon name="down" />
 						</summary>
-						<fieldset
-							className={styles.weekdays}
-							aria-label="Dias em que se repete"
-						>
-							{WEEKDAYS.map((name, index) => (
-								<button
-									key={name}
-									type="button"
-									aria-label={name}
-									aria-pressed={weekdays.includes(index)}
-									onClick={() => {
-										setError("");
-										setWeekdays((list) =>
-											list.includes(index)
-												? list.filter((one) => one !== index)
-												: [...list, index].sort(),
-										);
-									}}
-								>
-									{short(index)}
-								</button>
-							))}
-						</fieldset>
+						<Weekdays
+							chosen={weekdays}
+							onChange={(next) => {
+								setError("");
+								setWeekdays(next);
+							}}
+						/>
 						<Picker
 							icon="calendar"
 							type="date"

@@ -24,8 +24,10 @@ Port 8000 and the folder `prumo-live/` belong to the live app: leave both alone.
 |---|---|
 | `app/layout.tsx` | The frame of every page: language, title, global styles |
 | `app/<route>/page.tsx` | One page |
-| `app/today-*.ts(x)` | The parts of "Hoje": its data, tasks, routines and habits, and the field for a new task |
-| `app/task-sheet.tsx` | The sheet that creates a task with every option |
+| `app/today-*.ts(x)` | The parts of "Hoje": its tasks, routines and habits, and the field for a new task. `today-data.ts` also has `useLive`, the loading and the one save queue that every page uses |
+| `app/plano/` | "Plano": the week, the month, and the routines and habits. Its `page.tsx` has the switch between them |
+| `app/task-sheet.tsx`, `app/task-edit.tsx` | The sheets that create a task with every option, and that change or delete one |
+| `app/messages.tsx` | What is being saved and what failed, at the foot of a page |
 | `app/session.tsx` | The gate around every page: the login, then the tabs and `useAccount()` |
 | `app/icons.tsx`, `app/ui.module.css` | The icons and the styles that several pages share |
 | `app/api/[...path]/route.ts` | The proxy: passes `/api/...` to the API |

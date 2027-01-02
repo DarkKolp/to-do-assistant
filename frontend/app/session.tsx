@@ -214,6 +214,13 @@ function Frame({ children }: { children: React.ReactNode }) {
 					Hoje
 				</Link>
 				<Link
+					href="/plano"
+					aria-current={path === "/plano" ? "page" : undefined}
+				>
+					<Icon name="calendar" />
+					Plano
+				</Link>
+				<Link
 					href="/perfil"
 					aria-current={path === "/perfil" ? "page" : undefined}
 				>

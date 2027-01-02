@@ -1,3 +1,4 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: each block keeps its own rules together */
 /* At the foot of a phone, high and centred on a desktop. */
 .sheet {
 	width: 100%;
@@ -280,6 +281,10 @@ input.naming {
 	font-size: 16px;
 }
 
+.foot > :only-child {
+	margin-left: auto;
+}
+
 .keys {
 	display: none;
 }
@@ -321,4 +326,172 @@ details[open] > .row > svg {
 		padding: 0 24px;
 		font-size: inherit;
 	}
+}
+
+/* The sheet that edits: each part under its name. */
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+
+.field .chips,
+.field .weekdays {
+	padding: 0;
+}
+
+.label {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--mut);
+}
+
+.label b {
+	text-align: right;
+	color: var(--fg);
+}
+
+.locked {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 48px;
+	padding: 0 14px;
+	border-radius: 14px;
+	box-shadow: inset 0 0 0 1px var(--hair);
+	font-weight: 650;
+	overflow-wrap: anywhere;
+}
+
+.locked svg {
+	width: 18px;
+	height: 18px;
+}
+
+.locked svg:last-child {
+	margin-left: auto;
+	color: var(--mut);
+}
+
+.shared {
+	color: var(--cozinha-txt);
+}
+
+.days {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	column-gap: 4px;
+}
+
+.days span {
+	position: relative;
+	display: grid;
+	place-items: center;
+	height: 36px;
+	font-size: 13px;
+	color: var(--mut);
+}
+
+.days b {
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	font-weight: 500;
+}
+
+/* The plumb line down each chosen weekday. */
+.days .line::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: calc(50% - 1px);
+	width: 2px;
+	background: var(--hoje);
+}
+
+.days .was b {
+	background: var(--card);
+	box-shadow: inset 0 0 0 2px var(--edge);
+}
+
+.days .set b {
+	background: var(--hoje-soft);
+	box-shadow: inset 0 0 0 2px var(--hoje);
+	font-weight: 700;
+	color: var(--hoje-txt);
+}
+
+.days .here b {
+	background: var(--hoje);
+	color: var(--on);
+}
+
+.end {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+	gap: 12px;
+}
+
+.longer {
+	min-height: 48px;
+	padding: 0 12px;
+	border-radius: 14px;
+	background: var(--hoje-soft);
+	font-size: 14px;
+	font-weight: 650;
+	color: var(--hoje-txt);
+}
+
+.bottom {
+	padding-top: 16px;
+	border-top: 1px solid var(--hair);
+}
+
+.scope {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	margin: 0;
+	padding: 4px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--field);
+}
+
+.scope button {
+	min-height: 44px;
+	border-radius: 999px;
+	font-size: 14px;
+	font-weight: 650;
+	color: var(--mut);
+}
+
+.scope button[aria-pressed="true"] {
+	background: var(--hoje);
+	color: var(--on);
+}
+
+.foot .danger {
+	flex: none;
+	background: var(--err-soft);
+	color: var(--err);
+}
+
+.foot .grow {
+	flex: 1;
+}
+
+.ask {
+	flex-wrap: wrap;
+}
+
+.ask p {
+	width: 100%;
 }

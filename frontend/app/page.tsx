@@ -1,8 +1,12 @@
 "use client";
 
+import { useState } from "react";
+import type { Schemas } from "../lib/api";
 import { Icon } from "./icons";
+import { Messages } from "./messages";
 import styles from "./page.module.css";
 import { useAccount } from "./session";
+import { TaskEdit } from "./task-edit";
 import { type Day, longDate, useClock, useToday, useWide } from "./today-data";
 import { NewTask } from "./today-new";
 import { Habits, Routines, Week } from "./today-routines";
@@ -72,6 +76,7 @@ export default function Today() {
 	const { spaces } = useAccount();
 	const [date, time] = useClock().split(" ");
 	const wide = useWide();
+	const [editing, setEditing] = useState<Schemas["TaskOut"]>();
 	const { data, history, stale, message, saving, act, load } = useToday(
 		spaces,
 		date,
@@ -101,8 +106,14 @@ export default function Today() {
 					<Rings rings={ringsOf(data, routines, habits)} />
 					<div className={styles.columns}>
 						<div className={styles.stack}>
-							<Tasks data={data} now={time} wide={wide} act={act} />
-							<Pending data={data} wide={wide} act={act} />
+							<Tasks
+								data={data}
+								now={time}
+								wide={wide}
+								act={act}
+								onEdit={setEditing}
+							/>
+							<Pending data={data} wide={wide} act={act} onEdit={setEditing} />
 						</div>
 						<div className={styles.stack}>
 							<Routines routines={routines} act={act} />
@@ -127,35 +138,21 @@ export default function Today() {
 					A carregar…
 				</p>
 			)}
-			{/* At the foot of the window: a tap far down still shows what happened. */}
-			<div className={styles.messages}>
-				<div role="status">
-					{message && !message.error ? (
-						<p className={ui.notice}>
-							<span>{message.text}</span>
-						</p>
-					) : null}
-				</div>
-				{/* No live role: a screen reader must not hear it at every tap. */}
-				{saving && !message?.error ? (
-					<p className={`${ui.notice} ${styles.saving}`}>
-						<span>A guardar…</span>
-					</p>
-				) : null}
-				{message?.error ? (
-					<p role="alert" className={`${ui.notice} ${ui.error}`}>
-						<Icon name="warning" />
-						<span>{message.text}</span>
-					</p>
-				) : null}
-				{data && stale ? (
-					<div role="alert" className={`${ui.notice} ${ui.error}`}>
-						<Icon name="warning" />
-						<span>Não consegui atualizar: o que vês pode estar antigo.</span>
-						{retry}
-					</div>
-				) : null}
-			</div>
+			{editing && data ? (
+				<TaskEdit
+					key={editing.id}
+					task={editing}
+					today={data.day}
+					act={act}
+					onClose={() => setEditing(undefined)}
+				/>
+			) : null}
+			<Messages
+				message={message}
+				saving={saving}
+				stale={!!data && stale}
+				load={load}
+			/>
 		</main>
 	);
 }
