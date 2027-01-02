@@ -19,6 +19,7 @@ const spaces: World["spaces"] = [
 // A Monday, 10:00 in Lisbon.
 const DAY = "2027-01-04";
 const NOW = `${DAY}T10:00:00Z`;
+const OTHER = "ana@example.com";
 
 test.use({ viewport: { width: 375, height: 812 } });
 
@@ -40,6 +41,7 @@ async function open(
 	page: Page,
 	request: APIRequestContext,
 	seed: Partial<World> = {},
+	start = NOW,
 ) {
 	const name = randomUUID();
 	const world: World = {
@@ -53,13 +55,22 @@ async function open(
 		...seed,
 	};
 	await request.post(`${FAKE}/${name}`, { data: world });
-	await page.clock.setFixedTime(NOW);
+	let now = start;
+	await page.clock.setFixedTime(now);
 	await fakeSupabase(
 		page,
-		() => `invented-day.${name}.1`,
+		// Anyone but Rita has an account of their own, with no tasks.
+		(email) => `invented-day.${email === OTHER ? `${name}-other` : name}.1`,
 		() => user,
-		() => Date.parse(NOW),
+		() => Date.parse(now),
 	);
+	await request.post(`${FAKE}/${name}-other`, {
+		data: {
+			...world,
+			spaces: [{ id: 9, name: "Só dela", kind: "personal" }],
+			tasks: [],
+		},
+	});
 	await page.goto("/");
 	await submit(page);
 	await expect(field(page)).toBeVisible();
@@ -68,7 +79,15 @@ async function open(
 		((await (await request.get(`${FAKE}/${name}`)).json()) as Asked[]).map(
 			({ method, path, body }) => ({ method, path, body }),
 		);
-	return { sent };
+	/** Moves the browser, and the day the API answers, to `next`. */
+	const turn = async (next: string) => {
+		now = `${next.slice(0, 10)}T${next.slice(11)}`;
+		await request.post(`${FAKE}/${name}`, {
+			data: { ...world, day: next.slice(0, 10) },
+		});
+		await page.clock.setFixedTime(now);
+	};
+	return { sent, turn };
 }
 
 const field = (page: Page) =>
@@ -104,7 +123,11 @@ const plain = (title: string) =>
 	post("/tasks", { space_id: MINE, title, day: DAY, tag_ids: [] });
 
 /** Holds the requests that match until `release`, then lets them through. */
-async function hold(page: Page, url: string | RegExp) {
+async function hold(
+	page: Page,
+	url: string | RegExp,
+	then: (route: Route) => Promise<unknown> = (route) => route.continue(),
+) {
 	let release = () => {};
 	const held = new Promise<void>((resolve) => {
 		release = resolve;
@@ -113,7 +136,7 @@ async function hold(page: Page, url: string | RegExp) {
 	await page.route(url, async (route: Route) => {
 		count++;
 		await held;
-		await route.continue();
+		await then(route);
 	});
 	return { release, count: () => count };
 }
@@ -217,7 +240,10 @@ test("the sheet creates with day, hour, space, an old tag and a new one", async 
 		"aria-pressed",
 		"true",
 	);
+	const slow = await hold(page, "**/api/tasks");
 	await create(page).click();
+	await expect(inSheet(page, "A criar…")).toBeDisabled();
+	slow.release();
 	await expect(
 		page.getByText("Criada para sex, 8 jan: Levar o carro"),
 	).toBeVisible();
@@ -244,6 +270,9 @@ test("a repetition is refused in Portuguese until it can be created", async ({
 	const { sent } = await open(page, request);
 	await openSheet(page, "Regar os vasos");
 	await fold(page, "Repetir").click();
+	await until(page).fill("2027-01-15");
+	await create(page).click();
+	await expect(alert(page)).toHaveText("Escolhe em que dias se repete.");
 	await inSheet(page, "Domingo").click();
 	const refused = async (end: string, why: string) => {
 		await until(page).fill(end);
@@ -616,6 +645,8 @@ test("a tag typed or still being saved goes with the task, once", async ({
 	await name("Dois", "horta");
 	const slow = await hold(page, "**/api/tags");
 	await sheet(page).getByLabel("Nova tag").press("Enter");
+	await page.keyboard.type("xyz");
+	await expect(sheet(page).getByLabel("Nova tag")).toHaveValue("horta");
 	await create(page).click();
 	await expect.poll(slow.count).toBe(1);
 	// A second request would be on its way by now.
@@ -637,6 +668,14 @@ test("a tag typed or still being saved goes with the task, once", async ({
 	await expect(what(page)).toHaveValue("Três");
 	await expect(sheet(page).getByLabel("Nova tag")).toHaveValue("oficina");
 	await page.unroute("**/api/tags");
+	await page.route("**/api/tags", (route) =>
+		answer(route, 404, { detail: "Invented" }),
+	);
+	await create(page).click();
+	await expect(alert(page)).toHaveText(
+		"Já não estás nesse espaço. A tarefa não foi criada.",
+	);
+	await page.unroute("**/api/tags");
 	await create(page).click();
 	await created();
 
@@ -649,6 +688,14 @@ test("a tag typed or still being saved goes with the task, once", async ({
 	await create(page).click();
 	await created();
 
+	// A repeated task takes it too.
+	await name("Cinco", "cave funda");
+	await fold(page, "Repetir").click();
+	await inSheet(page, "Segunda").click();
+	await until(page).fill(DAY);
+	await create(page).click();
+	await created();
+
 	expect(await sent()).toEqual([
 		made("cave"),
 		task("Um", 501),
@@ -658,5 +705,177 @@ test("a tag typed or still being saved goes with the task, once", async ({
 		task("Três", 503),
 		made("recados"),
 		task("Quatro", 3),
+		made("cave funda"),
+		post("/tasks/repeat", {
+			space_id: MINE,
+			title: "Cinco",
+			day: DAY,
+			time: null,
+			tag_ids: [504],
+			weekdays: [0],
+			until: DAY,
+		}),
 	]);
+});
+
+test("keys typed during a save stay, what was sent leaves with it", async ({
+	page,
+	request,
+}) => {
+	const { sent } = await open(page, request);
+	const during = async (title: string, type: () => Promise<void>) => {
+		const slow = await hold(page, "**/api/tasks");
+		await field(page).fill(title);
+		await field(page).press("Enter");
+		await type();
+		slow.release();
+		await expect(page.getByText(`Criada: ${title}`)).toBeVisible();
+		await page.unroute("**/api/tasks");
+	};
+	await during("Regar os vasos", () => page.keyboard.type("Levar o vidro"));
+	await expect(field(page)).toHaveValue("Levar o vidro");
+	await during("Pôr o lixo", async () => {
+		await page.keyboard.press("Home");
+		await page.keyboard.type("Não ");
+	});
+	await expect(field(page)).toHaveValue("Não Pôr o lixo");
+
+	const broken = await hold(page, "**/api/tasks", (route) =>
+		answer(route, 500, { detail: "Invented" }),
+	);
+	await field(page).fill("Lavar o chão");
+	await field(page).press("Enter");
+	await page.keyboard.type(" hoje");
+	broken.release();
+	await expect(alert(page)).toBeVisible();
+	await expect(field(page)).toHaveValue("Lavar o chão hoje");
+	expect(await sent()).toHaveLength(2);
+});
+
+test('"Opções" waits for a save on its way', async ({ page, request }) => {
+	await open(page, request);
+	const slow = await hold(page, "**/api/tasks");
+	await field(page).fill("Regar os vasos");
+	await field(page).press("Enter");
+	await expect(options(page)).toHaveAttribute("aria-disabled", "true");
+	// Forced: Playwright itself will not tap what says it is disabled.
+	await options(page).click({ force: true });
+	await options(page).press("Enter");
+	await options(page).press(" ");
+	await expect(options(page)).toBeFocused();
+	await expect(sheet(page)).toHaveCount(0);
+	slow.release();
+	await expect(page.getByText("Criada: Regar os vasos")).toBeVisible();
+	await options(page).press("Enter");
+	await expect(sheet(page)).toBeVisible();
+});
+
+const LOST = "Não consegui criar a tarefa. O título ficou no campo.";
+/** Waits for the page itself: a click comes back before the old one is gone. */
+async function goTo(page: Page, name: "Hoje" | "Perfil") {
+	await page.getByRole("link", { name }).click();
+	await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+const failing = (page: Page) =>
+	hold(page, "**/api/tasks", (route) =>
+		answer(route, 500, { detail: "Invented" }),
+	);
+
+test("a save that fails out of sight gives the title back, once", async ({
+	page,
+	request,
+}) => {
+	const { sent } = await open(page, request);
+
+	// Enter, and the failure arrives while on Perfil.
+	let broken = await failing(page);
+	await field(page).fill("Regar os vasos");
+	await field(page).press("Enter");
+	await expect.poll(broken.count).toBe(1);
+	await goTo(page, "Perfil");
+	const failed = page.waitForResponse("**/api/tasks");
+	broken.release();
+	await (await failed).finished();
+	await goTo(page, "Hoje");
+	await expect(alert(page)).toHaveText(LOST);
+	await expect(field(page)).toHaveValue("Regar os vasos");
+	await page.unroute("**/api/tasks");
+	await field(page).press("Enter");
+	await expect(list(page)).toContainText("Regar os vasos");
+	await expect(field(page)).toHaveValue("");
+	await expect(alert(page)).toHaveCount(0);
+
+	// A sheet closed during its save, and the failure arrives back on Hoje.
+	broken = await failing(page);
+	await openSheet(page, "Levar o carro");
+	await create(page).click();
+	await page.keyboard.press("Escape");
+	await expect(sheet(page)).toHaveCount(0);
+	await goTo(page, "Perfil");
+	await goTo(page, "Hoje");
+	await expect(page.getByText("A carregar…")).toBeVisible();
+	broken.release();
+	await expect(alert(page)).toHaveText(LOST);
+	await expect(field(page)).toHaveValue("Levar o carro");
+
+	// It was given back: a later visit starts empty.
+	await goTo(page, "Perfil");
+	await goTo(page, "Hoje");
+	await expect(field(page)).toHaveValue("");
+	await expect(alert(page)).toHaveCount(0);
+	expect(await sent()).toEqual([plain("Regar os vasos")]);
+});
+
+test("nobody else who signs in sees a title that was not saved", async ({
+	page,
+	request,
+}) => {
+	await open(page, request);
+	const broken = await failing(page);
+	await field(page).fill("Regar os vasos");
+	await field(page).press("Enter");
+	await expect.poll(broken.count).toBe(1);
+	await goTo(page, "Perfil");
+	const failed = page.waitForResponse("**/api/tasks");
+	broken.release();
+	await (await failed).finished();
+	// Gone with a reload: this proves there was none.
+	await page.evaluate(() => Object.assign(window, { sameLoad: true }));
+	await page.getByRole("button", { name: "Sair" }).click();
+	await submit(page, OTHER);
+	// Signing in comes back to Perfil or to Hoje.
+	await goTo(page, "Hoje");
+	await expect(list(page)).toContainText("Nada para hoje.");
+	await expect(field(page)).toHaveValue("");
+	await expect(alert(page)).toHaveCount(0);
+	expect(await page.evaluate(() => "sameLoad" in window)).toBe(true);
+});
+
+test("past midnight an open sheet follows today, unless a day was chosen", async ({
+	page,
+	request,
+}) => {
+	const { sent, turn } = await open(page, request, {}, `${DAY}T23:59:50Z`);
+	const main = page.locator("main");
+	const slowly = { timeout: 10_000 };
+	await openSheet(page, "Regar os vasos");
+	await turn("2027-01-05T00:00:05Z");
+	await expect(dayField(page)).toHaveValue("2027-01-05", slowly);
+	await create(page).click();
+	await expect(sheet(page)).toHaveCount(0);
+	await expect
+		.poll(async () => (await sent()).map((one) => one.body))
+		.toMatchObject([{ day: "2027-01-05" }]);
+
+	await openSheet(page, "Levar o carro");
+	await dayField(page).fill("2027-01-08");
+	await turn("2027-01-05T23:59:50Z");
+	await turn("2027-01-06T00:00:05Z");
+	await expect(main).toContainText("quarta, 6 de janeiro", slowly);
+	await expect(dayField(page)).toHaveValue("2027-01-08");
+	await create(page).click();
+	await expect(sheet(page)).toHaveCount(0);
+	await expect
+		.poll(async () => (await sent()).map((one) => one.body))
+		.toMatchObject([{ day: "2027-01-08" }]);
 });
