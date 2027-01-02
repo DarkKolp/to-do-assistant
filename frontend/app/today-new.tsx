@@ -88,6 +88,8 @@ export function NewTask({
 					const fromSheet = sheet?.done() ?? false;
 					onCreated?.(made, fromSheet);
 				} catch (error) {
+					// Its field went away: the next one has the title, and `load` says it.
+					if (unsaved.has(home.id)) return;
 					// An open sheet says it itself; without one, the messages do.
 					if (!sheet?.failed(error)) throw error;
 				} finally {

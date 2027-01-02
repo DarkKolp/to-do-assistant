@@ -41,13 +41,13 @@ function Days({
 	from,
 	until,
 	weekdays,
-	done,
+	stays,
 }: {
 	from: string;
 	until: string;
 	weekdays: number[];
-	/** A done one stays, whatever the days. */
-	done: boolean;
+	/** A done one, or one moved by hand, is not deleted by other days. */
+	stays: boolean;
 }) {
 	const start = addDays(from, -weekdayOf(from));
 	const weeks = Math.ceil(
@@ -78,7 +78,7 @@ function Days({
 			<p className={ui.mut}>
 				{falls(from)
 					? `esta e mais ${times}`
-					: `${times} depois desta${done ? "" : ", que sai"}`}
+					: `${times} depois desta${stays ? "" : ", que sai"}`}
 				{weeks > 5 ? ", aqui só as primeiras 5 semanas" : ""}
 			</p>
 		</>
@@ -425,7 +425,10 @@ export function TaskEdit({
 										from={saved.day}
 										until={until}
 										weekdays={weekdays}
-										done={saved.done}
+										stays={
+											saved.done ||
+											!loaded.weekdays.includes(weekdayOf(saved.day))
+										}
 									/>
 								)}
 							</div>

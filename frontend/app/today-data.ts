@@ -349,9 +349,7 @@ export function useLive(
 				// A tap that failed is still said: a later success does not wipe it.
 				if (text && !message?.error) say({ home, error: false, text });
 			} catch (error) {
-				// A title kept for the next field is said with it, by `load`.
-				if (!unsaved.has(home))
-					say({ home, error: true, text: failure(error) });
+				say({ home, error: true, text: failure(error) });
 			}
 			setChanges((list) => list.filter((one) => one !== change));
 			if (--sending.current === 0) loader.current();

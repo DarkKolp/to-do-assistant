@@ -50,6 +50,8 @@ export function RoutineSheet({
 	const [draft, setDraft] = useState(initial);
 	// A save goes on after the sheet: it reads and writes here, not the state.
 	const current = useRef(initial);
+	// As the sheet opened: the page may load again behind it.
+	const before = useRef(routine);
 	const [added, setAdded] = useState("");
 	const [asking, setAsking] = useState(false);
 	const until = draft.until ?? addDays(today, 28);
@@ -95,6 +97,9 @@ export function RoutineSheet({
 		const steps = title ? [...draft.steps, title] : draft.steps;
 		const target = whole(draft.target);
 		const step = whole(draft.step || "1");
+		// A weekly one falls on today, whatever was chosen while it was daily.
+		const days =
+			draft.period === "day" ? draft.weekdays : [0, 1, 2, 3, 4, 5, 6];
 		const problem =
 			onlyStep && !steps.length
 				? "Escreve o passo."
@@ -103,8 +108,8 @@ export function RoutineSheet({
 					: habit && !(target && step)
 						? "A meta e o que se soma de cada vez são números de 1 a 10 000."
 						: steps.length
-							? draft.weekdays.length
-								? wrongRepeat(today, until, draft.weekdays)
+							? days.length
+								? wrongRepeat(today, until, days)
 								: "Escolhe pelo menos um dia."
 							: "";
 		if (problem) return update({ error: problem });
@@ -127,7 +132,8 @@ export function RoutineSheet({
 						// Only what changed: someone else may have changed the rest.
 						const body = Object.fromEntries(
 							Object.entries(fields).filter(
-								([key, value]) => value !== routine?.[key as keyof Routine],
+								([key, value]) =>
+									value !== before.current?.[key as keyof Routine],
 							),
 						);
 						if (Object.keys(body).length) {
@@ -137,6 +143,8 @@ export function RoutineSheet({
 									body,
 								}),
 							);
+							if (before.current)
+								before.current = { ...before.current, ...body };
 						}
 					}
 				} catch (caught) {
