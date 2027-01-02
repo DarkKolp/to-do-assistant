@@ -471,6 +471,18 @@ test("Esc and the button close the sheet, keep the title and forget the rest", a
 		await expect(fold(page, "Repetir")).toContainText("Não se repete");
 		await expect(until(page)).toHaveValue("");
 	}
+
+	// As in Safari, where a tap does not focus the button.
+	await page.keyboard.press("Escape");
+	// Also out of the page: a closed dialog is hidden before the app drops it.
+	await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
+		0,
+	);
+	await field(page).focus();
+	await options(page).dispatchEvent("click");
+	await expect(sheet(page)).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(options(page)).toBeFocused();
 	expect(await sent()).toEqual([]);
 });
 
@@ -502,20 +514,23 @@ for (const [width, height] of [
 		await field(page).fill(long("Título"));
 		await noSideways();
 		if (width < 900) {
-			await page.evaluate(() =>
-				window.scrollTo(0, document.documentElement.scrollHeight),
-			);
-			const last = await page
-				.getByRole("main")
-				.getByRole("region")
-				.last()
-				.boundingBox();
-			const bar = await page
-				.locator("form")
-				.filter({ has: field(page) })
-				.boundingBox();
-			if (!last || !bar) throw new Error("not on screen");
-			expect(last.y + last.height).toBeLessThanOrEqual(bar.y);
+			// The last 7 days load late and make the page longer: scroll again.
+			await expect(async () => {
+				await page.evaluate(() =>
+					window.scrollTo(0, document.documentElement.scrollHeight),
+				);
+				const last = await page
+					.getByRole("main")
+					.getByRole("region")
+					.last()
+					.boundingBox();
+				const bar = await page
+					.locator("form")
+					.filter({ has: field(page) })
+					.boundingBox();
+				if (!last || !bar) throw new Error("not on screen");
+				expect(last.y + last.height).toBeLessThanOrEqual(bar.y);
+			}).toPass({ timeout: 5000 });
 		}
 
 		await options(page).click();
@@ -562,4 +577,86 @@ test("a save on its way survives a visit to Perfil", async ({
 	slow.release();
 	await expect(list(page)).toContainText("Regar os vasos");
 	expect(await sent()).toEqual([plain("Regar os vasos")]);
+});
+
+test("a tag typed or still being saved goes with the task, once", async ({
+	page,
+	request,
+}) => {
+	const { sent } = await open(page, request, {
+		tags: { [MINE]: [tag(3, "recados")] },
+	});
+	const name = async (title: string, tagName: string) => {
+		await openSheet(page, title);
+		await fold(page, "Tags").click();
+		await inSheet(page, "Nova tag").click();
+		await sheet(page).getByLabel("Nova tag").fill(tagName);
+	};
+	const made = (tagName: string) =>
+		post("/tags", { space_id: MINE, name: tagName });
+	const task = (title: string, id: number) =>
+		post("/tasks", {
+			space_id: MINE,
+			title,
+			day: DAY,
+			time: null,
+			tag_ids: [id],
+		});
+	const created = async () => {
+		await expect(sheet(page)).toHaveCount(0);
+		await expect(field(page)).toHaveValue("");
+	};
+
+	// Typed, without Enter.
+	await name("Um", " cave ");
+	await create(page).click();
+	await created();
+
+	// Enter, and "Criar tarefa" before the tag is there.
+	await name("Dois", "horta");
+	const slow = await hold(page, "**/api/tags");
+	await sheet(page).getByLabel("Nova tag").press("Enter");
+	await create(page).click();
+	await expect.poll(slow.count).toBe(1);
+	// A second request would be on its way by now.
+	await page.waitForTimeout(300);
+	expect(slow.count()).toBe(1);
+	slow.release();
+	await created();
+	await page.unroute("**/api/tags");
+
+	// The tag fails: no task, and everything is kept.
+	await name("Três", "oficina");
+	await page.route("**/api/tags", (route) =>
+		answer(route, 500, { detail: "Invented" }),
+	);
+	await create(page).click();
+	await expect(alert(page)).toHaveText(
+		"Não consegui criar a tarefa. Tenta outra vez.",
+	);
+	await expect(what(page)).toHaveValue("Três");
+	await expect(sheet(page).getByLabel("Nova tag")).toHaveValue("oficina");
+	await page.unroute("**/api/tags");
+	await create(page).click();
+	await created();
+
+	// The name of a tag already chosen.
+	await openSheet(page, "Quatro");
+	await fold(page, "Tags").click();
+	await inSheet(page, "recados").click();
+	await inSheet(page, "Nova tag").click();
+	await sheet(page).getByLabel("Nova tag").fill("recados");
+	await create(page).click();
+	await created();
+
+	expect(await sent()).toEqual([
+		made("cave"),
+		task("Um", 501),
+		made("horta"),
+		task("Dois", 502),
+		made("oficina"),
+		task("Três", 503),
+		made("recados"),
+		task("Quatro", 3),
+	]);
 });
