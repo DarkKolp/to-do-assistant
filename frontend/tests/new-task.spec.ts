@@ -7,7 +7,7 @@ import {
 	test,
 } from "@playwright/test";
 import type { Asked, World } from "./fake-api";
-import { alert, answer, fakeSupabase, submit, user } from "./helpers";
+import { answer, ENDED, fakeSupabase, submit, user } from "./helpers";
 
 const FAKE = "http://127.0.0.1:3101/world";
 const HOME = 1;
@@ -81,7 +81,7 @@ async function open(
 		);
 	/** Moves the browser, and the day the API answers, to `next`. */
 	const turn = async (next: string) => {
-		now = `${next.slice(0, 10)}T${next.slice(11)}`;
+		now = next;
 		await request.post(`${FAKE}/${name}`, {
 			data: { ...world, day: next.slice(0, 10) },
 		});
@@ -92,6 +92,8 @@ async function open(
 
 const field = (page: Page) =>
 	page.getByRole("textbox", { name: "Nova tarefa para hoje" });
+// Only in the page: Next.js announces a navigation in an alert outside it.
+const alert = (page: Page) => page.getByRole("main").getByRole("alert");
 const list = (page: Page) =>
 	page.getByRole("region", { name: "Tarefas", exact: true });
 const ring = (page: Page) =>
@@ -272,7 +274,9 @@ test("a repetition is refused in Portuguese until it can be created", async ({
 	await fold(page, "Repetir").click();
 	await until(page).fill("2027-01-15");
 	await create(page).click();
-	await expect(alert(page)).toHaveText("Escolhe em que dias se repete.");
+	await expect(alert(page)).toHaveText(
+		"Escolhe em que dias se repete, ou apaga o último dia.",
+	);
 	await inSheet(page, "Domingo").click();
 	const refused = async (end: string, why: string) => {
 		await until(page).fill(end);
@@ -781,7 +785,7 @@ const failing = (page: Page) =>
 		answer(route, 500, { detail: "Invented" }),
 	);
 
-test("a save that fails out of sight gives the title back, once", async ({
+test("a save that fails out of sight gives the title back until saved or changed", async ({
 	page,
 	request,
 }) => {
@@ -804,6 +808,10 @@ test("a save that fails out of sight gives the title back, once", async ({
 	await expect(list(page)).toContainText("Regar os vasos");
 	await expect(field(page)).toHaveValue("");
 	await expect(alert(page)).toHaveCount(0);
+	// Saved: it does not come back.
+	await goTo(page, "Perfil");
+	await goTo(page, "Hoje");
+	await expect(field(page)).toHaveValue("");
 
 	// A sheet closed during its save, and the failure arrives back on Hoje.
 	broken = await failing(page);
@@ -818,12 +826,89 @@ test("a save that fails out of sight gives the title back, once", async ({
 	await expect(alert(page)).toHaveText(LOST);
 	await expect(field(page)).toHaveValue("Levar o carro");
 
-	// It was given back: a later visit starts empty.
+	// Left as it is, it comes back on every visit.
+	await goTo(page, "Perfil");
+	await goTo(page, "Hoje");
+	await expect(field(page)).toHaveValue("Levar o carro");
+	await expect(alert(page)).toHaveText(LOST);
+
+	// Changed by hand: a later visit starts empty.
+	await field(page).fill("Levar a bicicleta");
 	await goTo(page, "Perfil");
 	await goTo(page, "Hoje");
 	await expect(field(page)).toHaveValue("");
 	await expect(alert(page)).toHaveCount(0);
 	expect(await sent()).toEqual([plain("Regar os vasos")]);
+});
+
+test("a title cleared during its save comes back, one deleted after does not", async ({
+	page,
+	request,
+}) => {
+	await open(page, request);
+	const broken = await failing(page);
+	await field(page).fill("Regar os vasos");
+	await field(page).press("Enter");
+	await expect.poll(broken.count).toBe(1);
+	await field(page).fill("");
+	await goTo(page, "Perfil");
+	broken.release();
+	await goTo(page, "Hoje");
+	await expect(field(page)).toHaveValue("Regar os vasos");
+	await expect(alert(page)).toHaveText(LOST);
+
+	await field(page).fill("");
+	await goTo(page, "Perfil");
+	await goTo(page, "Hoje");
+	await expect(field(page)).toHaveValue("");
+	await expect(alert(page)).toHaveCount(0);
+});
+
+for (const from of ["the field", "the sheet"]) {
+	test(`a 401 from ${from} keeps the title for the next sign in`, async ({
+		page,
+		request,
+	}) => {
+		const { sent } = await open(page, request);
+		await page.route("**/api/tasks", (route) =>
+			answer(route, 401, { detail: "Invented" }),
+		);
+		if (from === "the field") {
+			await field(page).fill("Regar os vasos");
+			await field(page).press("Enter");
+		} else {
+			await openSheet(page, "Regar os vasos");
+			await create(page).click();
+		}
+		await expect(alert(page)).toHaveText(ENDED);
+		await page.unroute("**/api/tasks");
+		await submit(page);
+		await expect(field(page)).toHaveValue("Regar os vasos");
+		await expect(alert(page)).toHaveText(LOST);
+		await field(page).press("Enter");
+		await expect(list(page)).toContainText("Regar os vasos");
+		expect(await sent()).toEqual([plain("Regar os vasos")]);
+	});
+}
+
+test("the title waits for a day that loads", async ({ page, request }) => {
+	await open(page, request);
+	const broken = await failing(page);
+	await field(page).fill("Regar os vasos");
+	await field(page).press("Enter");
+	await expect.poll(broken.count).toBe(1);
+	await goTo(page, "Perfil");
+	await page.route("**/api/today", (route) =>
+		answer(route, 502, { detail: "Invented" }),
+	);
+	broken.release();
+	await goTo(page, "Hoje");
+	// Alone: nothing says yet that the title is in a field that is not there.
+	await expect(alert(page)).toHaveText("Não consegui carregar o dia.");
+	await page.unroute("**/api/today");
+	await page.getByRole("button", { name: "Tentar outra vez" }).click();
+	await expect(field(page)).toHaveValue("Regar os vasos");
+	await expect(alert(page)).toHaveText(LOST);
 });
 
 test("nobody else who signs in sees a title that was not saved", async ({
