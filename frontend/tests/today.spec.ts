@@ -466,7 +466,7 @@ test('a new account has "Nada para hoje." and nothing else', async ({
 	const tabs = page
 		.getByRole("navigation", { name: "Principal" })
 		.getByRole("link");
-	await expect(tabs).toHaveText(["Hoje", "Perfil"]);
+	await expect(tabs).toHaveText(["Hoje", "Plano", "Perfil"]);
 	await expect(tabs.first()).toHaveAttribute("aria-current", "page");
 	await expect(page).toHaveURL("/");
 	expect(problems).toEqual([]);

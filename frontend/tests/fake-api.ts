@@ -31,6 +31,10 @@ export type World = {
 	>[];
 	/** Habit counts, by "<routine id>:<day>". */
 	counts: Record<string, number>;
+	/** Spaces still listed that answer 404: the person was removed from them. */
+	gone?: number[];
+	/** The id of the next task made: a deleted id is never given again. */
+	next?: number;
 	/** Tags by space id. */
 	tags?: Record<number, Schemas["TagOut"][]>;
 };
@@ -72,9 +76,17 @@ function routinesOf(world: World, day: string): Schemas["RoutineOut"][] {
 			total,
 			complete: total > 0 && done >= total,
 			tasks: habit ? [] : own,
-			week: habit
-				? week.map((on) => ({ day: on, done: count(on), total }))
-				: [],
+			week: week.map((on) => {
+				if (habit) return { day: on, done: count(on), total };
+				const steps = world.tasks.filter(
+					(task) => task.routine_id === routine.id && task.day === on,
+				);
+				return {
+					day: on,
+					done: steps.filter((task) => task.done).length,
+					total: steps.length,
+				};
+			}),
 		};
 	});
 }
@@ -103,24 +115,125 @@ function createIn(
 	body: Schemas["TaskCreate"],
 	day: string,
 	series_id: string | null,
+	routine_id: number | null = null,
 ): Schemas["TaskOut"] {
 	const tags = world.tags?.[body.space_id] ?? [];
+	world.next ??= 1000 + world.tasks.length;
 	const task = {
-		id: 1000 + world.tasks.length,
+		id: world.next++,
 		space_id: body.space_id,
 		title: body.title,
 		day,
 		time: body.time ? `${body.time}:00` : null,
 		done: false,
 		series_id,
-		routine_id: null,
+		routine_id,
 		tags: tags.filter((tag) => body.tag_ids?.includes(tag.id)),
 	};
 	world.tasks.push(task);
 	return task;
 }
 
-// The requests "Hoje" makes, answered from the world.
+const weekdayOf = (day: string) => (new Date(day).getUTCDay() + 6) % 7;
+const daysOn = (day: string, until: string, weekdays: number[]) => {
+	const days = [];
+	for (let on = day; on <= until; on = plus(on, 1)) {
+		if (weekdays.includes(weekdayOf(on))) days.push(on);
+	}
+	return days;
+};
+// "following": this one and the later ones of its series.
+const reached = (world: World, task: Schemas["TaskOut"], url: URL) =>
+	url.searchParams.get("scope") === "following" && task.series_id
+		? world.tasks.filter(
+				(one) => one.series_id === task.series_id && one.day >= task.day,
+			)
+		: [task];
+
+// As backend/app/services/tasks.py: the copies to do are replaced, with new ids.
+function repetition(
+	world: World,
+	method: string,
+	task: Schemas["TaskOut"],
+	body: Schemas["Repetition"],
+) {
+	const own = world.tasks.filter((one) => one.series_id === task.series_id);
+	if (method === "GET") {
+		const until = own
+			.map((one) => one.day)
+			.sort()
+			.at(-1) as string;
+		const last = own.filter((one) => one.day > plus(until, -7));
+		return (
+			world.repetitions[task.id] ?? {
+				weekdays: [...new Set(last.map((one) => weekdayOf(one.day)))].sort(),
+				until,
+			}
+		);
+	}
+	const ahead = own.filter((one) => one.day >= task.day);
+	const kept = new Set(ahead.filter((one) => one.done).map((one) => one.day));
+	world.next ??= 1000 + world.tasks.length;
+	world.tasks = world.tasks.filter((one) => one.done || !ahead.includes(one));
+	delete world.repetitions[task.id];
+	world.ending = world.ending.filter((one) => one !== task.id);
+	return daysOn(task.day, body.until, body.weekdays)
+		.filter((day) => !kept.has(day))
+		.map((day) => {
+			const made = { ...task, id: world.next as number, day, done: false };
+			world.next = made.id + 1;
+			world.tasks.push(made);
+			return made;
+		});
+}
+
+// As backend/app/services/routines.py.
+function routineChange(
+	world: World,
+	method: string,
+	path: string,
+	body: object,
+): unknown {
+	if (path === "/routines") {
+		const made = body as Schemas["RoutineCreate"];
+		const routine = {
+			id: 50 + world.routines.length,
+			space_id: made.space_id,
+			name: made.name,
+			period: made.period,
+			target: made.target ?? null,
+			unit: made.unit ?? null,
+			step: made.step,
+		};
+		world.routines.push(routine);
+		return routine;
+	}
+	const id = Number(path.split("/")[2]);
+	const routine = world.routines.find((one) => one.id === id);
+	if (!routine) return undefined;
+	if (path.endsWith("/steps")) {
+		const step = body as Schemas["RoutineStepCreate"];
+		const weekdays =
+			step.weekdays ??
+			(routine.period === "day"
+				? [0, 1, 2, 3, 4, 5, 6]
+				: [weekdayOf(step.day)]);
+		const of = { ...step, space_id: routine.space_id, tag_ids: [] };
+		const series = `step-${world.next ?? 1000 + world.tasks.length}`;
+		return daysOn(step.day, step.until, weekdays).map((day) =>
+			createIn(world, of, day, series, id),
+		);
+	}
+	if (method === "PATCH") return Object.assign(routine, body);
+	world.routines = world.routines.filter((one) => one !== routine);
+	world.tasks = world.tasks.filter((one) => one.routine_id !== id);
+	for (const key of Object.keys(world.counts)) {
+		if (key.startsWith(`${id}:`)) delete world.counts[key];
+	}
+	return {};
+}
+
+// The requests of the pages, answered from the world.
 function inWorld(
 	world: World,
 	method: string,
@@ -132,10 +245,15 @@ function inWorld(
 	const id = Number(path.split("/")[2]);
 	if (path === "/spaces") return world.spaces;
 	if (path === "/today") return todayOf(world);
-	if (path === "/routines") {
+	const asked = space || (body as { space_id?: number } | undefined)?.space_id;
+	if (asked && world.gone?.includes(asked)) return undefined;
+	if (path === "/routines" && method === "GET") {
 		return routinesOf(world, url.searchParams.get("day") ?? "").filter(
 			(routine) => routine.space_id === space,
 		);
+	}
+	if (path.startsWith("/routines") && !path.endsWith("/count")) {
+		return routineChange(world, method, path, body);
 	}
 	if (path === "/tags") {
 		world.tags ??= {};
@@ -158,13 +276,10 @@ function inWorld(
 	}
 	if (path === "/tasks/repeat") {
 		const { day, until, weekdays } = body as Schemas["TaskRepeat"];
-		const made = [];
-		for (let on = day; on <= until; on = plus(on, 1)) {
-			if (weekdays.includes((new Date(on).getUTCDay() + 6) % 7)) {
-				made.push(createIn(world, body as Schemas["TaskRepeat"], on, "made"));
-			}
-		}
-		return made;
+		const series = `made-${world.next ?? 1000 + world.tasks.length}`;
+		return daysOn(day, until, weekdays).map((on) =>
+			createIn(world, body as Schemas["TaskRepeat"], on, series),
+		);
 	}
 	if (path === "/tasks") {
 		const start = url.searchParams.get("start") ?? "";
@@ -173,12 +288,6 @@ function inWorld(
 			.filter((t) => t.space_id === space && t.day >= start && t.day <= end)
 			.sort(inOrder);
 	}
-	if (path.endsWith("/repetition")) {
-		if (method === "GET") return world.repetitions[id];
-		world.repetitions[id] = body as Schemas["Repetition"];
-		world.ending = world.ending.filter((one) => one !== id);
-		return [];
-	}
 	if (path.endsWith("/count")) {
 		const { day, delta } = body as Schemas["CountChange"];
 		const key = `${id}:${day}`;
@@ -186,7 +295,26 @@ function inWorld(
 		return { day, count: world.counts[key] };
 	}
 	const task = world.tasks.find((one) => one.id === id);
-	return task && Object.assign(task, body);
+	if (!task) return undefined;
+	if (path.endsWith("/repetition")) {
+		return repetition(world, method, task, body as Schemas["Repetition"]);
+	}
+	if (method === "DELETE") {
+		const gone = reached(world, task, url);
+		world.tasks = world.tasks.filter((one) => !gone.includes(one));
+		return {};
+	}
+	// The title, the time and the tags reach the following ones; not the rest.
+	const { title, time, tag_ids, day, done } = body as Schemas["TaskUpdate"];
+	const tags = world.tags?.[task.space_id] ?? [];
+	for (const one of reached(world, task, url)) {
+		if (title != null) one.title = title;
+		if (time !== undefined) one.time = time && `${time}:00`;
+		if (tag_ids) one.tags = tags.filter((tag) => tag_ids.includes(tag.id));
+	}
+	if (day != null) task.day = day;
+	if (done != null) task.done = done;
+	return task;
 }
 
 function send(
@@ -232,7 +360,8 @@ createServer(async (request, response) => {
 		const method = request.method ?? "GET";
 		const json = body.length ? JSON.parse(body.toString()) : undefined;
 		if (method !== "GET") {
-			world.log.push({ method, path: url.pathname, body: json, token });
+			const path = url.pathname + url.search;
+			world.log.push({ method, path, body: json, token });
 		}
 		const out = inWorld(world, method, url, json);
 		return out === undefined

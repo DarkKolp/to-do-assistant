@@ -1,5 +1,13 @@
 // What the browser tests share: the fake Supabase answers and the login.
-import type { BrowserContext, Page, Route } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import {
+	type APIRequestContext,
+	type BrowserContext,
+	expect,
+	type Page,
+	type Route,
+} from "@playwright/test";
+import type { Asked, World } from "./fake-api";
 
 // The real supabase-js runs; only the answers from this invented address are faked.
 export const SUPABASE = "https://supabase.example";
@@ -74,3 +82,67 @@ export const change = (page: Page, values: Record<string, unknown>) =>
 	);
 export const expire = (page: Page, now: () => number = Date.now) =>
 	change(page, { expires_at: Math.floor(now() / 1000) - 60 });
+
+/* An invented account for "Plano". */
+
+export const HOME = 1;
+export const MINE = 2;
+/** A Monday. */
+export const DAY = "2027-01-04";
+
+export const task = (
+	id: number,
+	title: string,
+	more: Partial<World["tasks"][number]> = {},
+): World["tasks"][number] => ({
+	id,
+	space_id: MINE,
+	title,
+	day: DAY,
+	time: null,
+	done: false,
+	series_id: null,
+	routine_id: null,
+	tags: [],
+	...more,
+});
+
+/** Seeds a world, signs in to it at `path` and waits for the page's heading. */
+export async function openWorld(
+	page: Page,
+	request: APIRequestContext,
+	seed: Partial<World> = {},
+	path = "/plano",
+	now = `${DAY}T10:00:00Z`,
+) {
+	const url = `http://127.0.0.1:3101/world/${randomUUID()}`;
+	const world: World = {
+		day: DAY,
+		spaces: [
+			{ id: HOME, name: "Casa da Praia", kind: "shared" },
+			{ id: MINE, name: "Só minha", kind: "personal" },
+		],
+		tasks: [],
+		ending: [],
+		repetitions: {},
+		routines: [],
+		counts: {},
+		...seed,
+	};
+	await request.post(url, { data: world });
+	await page.clock.setFixedTime(now);
+	await fakeSupabase(
+		page,
+		() => `invented-day.${url.split("/").at(-1)}.1`,
+		() => user,
+		() => Date.parse(now),
+	);
+	await page.goto(path);
+	await submit(page);
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+	/** What was sent, without the token. */
+	return async () =>
+		((await (await request.get(url)).json()) as Asked[]).map(
+			({ method, path, body }) => ({ method, path, body }),
+		);
+}
