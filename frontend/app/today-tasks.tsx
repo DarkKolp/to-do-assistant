@@ -49,6 +49,25 @@ export function Marks({
 	);
 }
 
+export type Edit = (task: Task) => void;
+
+/** The title, which opens the task. */
+export function Title({ task, onEdit }: { task: Task; onEdit: Edit }) {
+	return (
+		<b>
+			<button
+				type="button"
+				id={`title-${task.id}`}
+				className={styles.open}
+				aria-haspopup="dialog"
+				onClick={() => onEdit(task)}
+			>
+				{task.title}
+			</button>
+		</b>
+	);
+}
+
 /** The round check of a task or of a routine step. */
 export function Tick({
 	task,
@@ -102,10 +121,12 @@ function Row({
 	task,
 	act,
 	after,
+	onEdit,
 	className = "",
 }: {
 	task: Task;
 	act: Act;
+	onEdit: Edit;
 	after: (button: HTMLButtonElement) => void;
 	className?: string;
 }) {
@@ -113,7 +134,7 @@ function Row({
 		<li className={`${ui.row} ${task.done ? styles.done : ""} ${className}`}>
 			<Tick task={task} act={act} after={after} />
 			<div className={ui.tx}>
-				<b>{task.title}</b>
+				<Title task={task} onEdit={onEdit} />
 				<small className={styles.sub}>
 					<Marks spaceId={task.space_id} tags={task.tags} />
 				</small>
@@ -140,12 +161,14 @@ export function Tasks({
 	now,
 	wide,
 	act,
+	onEdit,
 }: {
 	data: Day;
 	/** "15:10", in Lisbon. */
 	now: string;
 	wide: boolean;
 	act: Act;
+	onEdit: Edit;
 }) {
 	const summary: RefObject<HTMLElement | null> = useRef(null);
 	const done = data.tasks.filter((task) => task.done);
@@ -172,6 +195,7 @@ export function Tasks({
 			task={task}
 			act={act}
 			after={follow}
+			onEdit={onEdit}
 			className={className}
 		/>
 	);
@@ -219,7 +243,7 @@ export function Tasks({
 								<Tick task={task} act={act} after={follow} />
 								<div className={ui.tx}>
 									<span className={styles.big}>{hour(task.time)}</span>
-									<b>{task.title}</b>
+									<Title task={task} onEdit={onEdit} />
 									<small className={styles.sub}>
 										a seguir, {until(minutes(task.time) - minutes(now))}
 										<Marks spaceId={task.space_id} tags={task.tags} />
@@ -393,10 +417,12 @@ export function Pending({
 	data,
 	wide,
 	act,
+	onEdit,
 }: {
 	data: Day;
 	wide: boolean;
 	act: Act;
+	onEdit: Edit;
 }) {
 	const { overdue, ending } = data;
 	if (overdue.length + ending.length === 0) return null;
@@ -416,7 +442,7 @@ export function Pending({
 									after={task.done ? undefined : leave}
 								/>
 								<div className={ui.tx}>
-									<b>{task.title}</b>
+									<Title task={task} onEdit={onEdit} />
 									<small className={styles.sub}>
 										era {weekday(task.day)}, {shortDate(task.day)}
 										<Marks spaceId={task.space_id} tags={task.tags} />

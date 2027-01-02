@@ -1,0 +1,530 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: each block keeps its own rules together */
+/* The view "Rotinas" of "Plano". */
+.layout {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+}
+
+/* On a phone: habits, routines, history, then the weekly ones. */
+.layout .side {
+	display: contents;
+}
+
+.side > section {
+	order: -1;
+}
+
+.past {
+	order: 1;
+}
+
+.side > .later {
+	order: 2;
+}
+
+.new {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+.new button {
+	flex: 1;
+}
+
+.parts {
+	display: flex;
+	gap: 4px;
+	width: 100%;
+}
+
+.parts i {
+	flex: 1;
+	height: 8px;
+	border-radius: 4px;
+	background: var(--track);
+}
+
+.parts i[data-on] {
+	background: var(--hoje);
+}
+
+.parts i.bar {
+	background: linear-gradient(
+		to right,
+		var(--hoje) calc(var(--v) * 100%),
+		var(--track) 0
+	);
+}
+
+.summary {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.summary b {
+	margin-right: 8px;
+	font-size: 48px;
+	font-weight: 700;
+	font-stretch: 118%;
+	letter-spacing: -0.035em;
+	line-height: 1;
+}
+
+/* A routine. */
+.head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.head h2,
+.head h3 {
+	margin: 0;
+	min-width: 0;
+	font-size: 17px;
+	overflow-wrap: anywhere;
+}
+
+.edit {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	margin-left: auto;
+	border-radius: 50%;
+	background: var(--field);
+}
+
+.steps summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+	min-height: 44px;
+	padding: 4px 0;
+	border-radius: 8px;
+	cursor: pointer;
+	list-style: none;
+}
+
+.steps summary::-webkit-details-marker {
+	display: none;
+}
+
+.steps summary b {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin-right: auto;
+	font-size: 13px;
+}
+
+.steps summary svg {
+	width: 16px;
+	height: 16px;
+}
+
+.steps[open] summary > svg {
+	transform: rotate(180deg);
+}
+
+.ok {
+	color: var(--hoje-txt);
+}
+
+.add {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-height: 48px;
+	margin-top: 8px;
+	padding: 0 14px;
+	border-radius: 14px;
+	background: var(--field);
+	color: var(--mut);
+}
+
+.weekly {
+	padding: 4px 0;
+	border-top: 1px solid var(--hair);
+}
+
+/* A habit. */
+.habit {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto auto;
+	align-items: center;
+	gap: 4px 8px;
+	padding: 8px 0 12px;
+	border-top: 1px solid var(--hair);
+}
+
+.habit:first-child {
+	border-top: 0;
+}
+
+.habit > .parts {
+	grid-column: 1 / -1;
+}
+
+.name {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	min-height: 44px;
+	margin: -8px 0 -6px;
+	text-align: left;
+}
+
+.name b {
+	min-width: 0;
+}
+
+.name svg {
+	width: 14px;
+	height: 14px;
+	color: var(--mut);
+}
+
+.count {
+	margin: 0;
+	font-size: 13px;
+	color: var(--mut);
+	white-space: nowrap;
+}
+
+.count b {
+	font-size: 24px;
+	color: var(--fg);
+}
+
+/* Four weeks. On a phone each is a column and each line a day. */
+.history {
+	display: flex;
+	gap: 6px;
+	margin-bottom: 12px;
+}
+
+.history li {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	text-align: center;
+}
+
+.history li.axis {
+	position: relative;
+	flex: 0 0 48px;
+	padding-top: 60px;
+	text-align: left;
+}
+
+.who b {
+	display: block;
+	height: 18px;
+	overflow: hidden;
+	font-size: 12px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.total {
+	display: flex;
+	flex-direction: column;
+	height: 42px;
+	line-height: 1.1;
+}
+
+.total b {
+	font-size: 20px;
+}
+
+.total small {
+	font-size: 11px;
+	color: var(--mut);
+	white-space: nowrap;
+}
+
+.cells {
+	display: flex;
+	flex-direction: column;
+	gap: 9px;
+}
+
+.cells > span {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.cells i,
+.cells span span,
+.key i {
+	display: block;
+	height: 12px;
+	border-radius: 3px;
+}
+
+.cells i,
+.key i {
+	box-shadow: inset 0 0 0 1.5px var(--track);
+}
+
+.history i[data-state="part"],
+.key i[data-state="part"] {
+	background: color-mix(in srgb, var(--hoje) 50%, var(--card));
+	box-shadow: none;
+}
+
+.history i[data-state="full"],
+.key i[data-state="full"] {
+	background: var(--hoje);
+	box-shadow: none;
+}
+
+.axis b {
+	display: block;
+	padding-left: 12px;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 12px;
+	color: var(--mut);
+	white-space: nowrap;
+}
+
+.axis small {
+	display: none;
+}
+
+.axis .today b {
+	color: var(--hoje-txt);
+}
+
+/* The thread down the days, with the plumb bob at today. */
+.axis .cells::before {
+	content: "";
+	position: absolute;
+	left: 3px;
+	top: 60px;
+	bottom: 14px;
+	width: 2px;
+	background: var(--hoje);
+}
+
+.plumb {
+	position: absolute;
+	left: 0;
+	bottom: -2px;
+	width: 8px;
+	height: 16px;
+	color: var(--hoje);
+	fill: var(--hoje);
+}
+
+.key {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16px;
+	font-size: 13px;
+	color: var(--mut);
+}
+
+.key span {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.key i {
+	width: 18px;
+}
+
+/* The sheet. */
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--mut);
+}
+
+.field input {
+	width: 100%;
+	min-height: 48px;
+	padding: 0 14px;
+	border-radius: 14px;
+	background: var(--field);
+	/* Smaller, and an iPhone zooms in. */
+	font-size: 16px;
+	color: var(--fg);
+}
+
+.three {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 8px;
+}
+
+.confirm {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 12px;
+	border-radius: 16px;
+	background: var(--err-soft);
+}
+
+.confirm p {
+	margin: 0;
+}
+
+.danger {
+	background: var(--err-soft);
+	color: var(--err);
+}
+
+.confirm .danger {
+	background: var(--err);
+	color: var(--on);
+}
+
+@media (min-width: 900px) {
+	.layout {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: start;
+		gap: 16px;
+	}
+
+	.past {
+		grid-column: 1 / -1;
+		order: -2;
+	}
+
+	.layout .side {
+		display: flex;
+	}
+
+	.side > section,
+	.side > .later {
+		order: 0;
+	}
+
+	.new button {
+		flex: none;
+	}
+
+	.history {
+		flex-direction: column;
+		gap: 8px;
+		margin-bottom: 16px;
+	}
+
+	.history li,
+	.history li.axis {
+		flex: none;
+		display: grid;
+		grid-template-columns: minmax(0, 200px) minmax(0, 1fr) 100px;
+		grid-template-areas: "who cells total";
+		align-items: center;
+		gap: 12px;
+		padding: 0;
+		text-align: left;
+	}
+
+	.who {
+		grid-area: who;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+
+	.who b {
+		min-width: 0;
+		font-size: 14px;
+	}
+
+	.total {
+		grid-area: total;
+		display: block;
+		height: auto;
+		text-align: right;
+	}
+
+	.total b {
+		font-size: 18px;
+	}
+
+	.cells {
+		grid-area: cells;
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 10px;
+	}
+
+	.cells > span {
+		display: grid;
+		grid-template-columns: repeat(7, minmax(0, 1fr));
+		gap: 3px;
+	}
+
+	.cells i {
+		height: 18px;
+		border-radius: 5px;
+	}
+
+	.cells span span {
+		position: relative;
+		height: auto;
+		margin-top: 18px;
+		text-align: center;
+	}
+
+	.axis b {
+		position: absolute;
+		left: 0;
+		bottom: 100%;
+		padding: 0 0 4px;
+	}
+
+	.axis small {
+		display: block;
+		font-size: 12px;
+		color: var(--mut);
+	}
+
+	.axis .today small {
+		font-weight: 700;
+		color: var(--hoje-txt);
+	}
+
+	.axis .cells::before,
+	.plumb {
+		display: none;
+	}
+
+	.past .summary {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: flex-end;
+		gap: 12px;
+	}
+
+	.past .summary .parts {
+		display: none;
+	}
+}

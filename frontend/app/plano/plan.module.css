@@ -1,0 +1,769 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: each block keeps its own rules together */
+.plan {
+	--todo: color-mix(in srgb, var(--hoje) 55%, var(--card));
+}
+
+.only {
+	font-weight: 650;
+	color: var(--hoje-txt);
+	overflow-wrap: anywhere;
+}
+
+/* Semana, Mês or Rotinas. */
+.views {
+	display: flex;
+	flex: 1;
+	gap: 2px;
+	min-width: 0;
+	margin: 0;
+	padding: 4px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--field);
+}
+
+.views button {
+	flex: 1;
+	min-height: 44px;
+	padding: 0 16px;
+	border-radius: 999px;
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--mut);
+}
+
+.views button[aria-pressed="true"] {
+	background: var(--hoje);
+	color: var(--on);
+}
+
+/* The way to another week or month, after the filter on a desktop. */
+.tools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+}
+
+.nav {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+}
+
+.nav h2 {
+	flex: 1;
+	min-width: 0;
+	font: var(--wide-font);
+	font-stretch: 115%;
+	letter-spacing: -0.025em;
+}
+
+.nav h2 small {
+	display: block;
+	font-size: 13px;
+	font-weight: 500;
+	font-stretch: 100%;
+	letter-spacing: 0;
+	color: var(--mut);
+}
+
+.nav .arrow {
+	flex: none;
+	width: 44px;
+	padding: 0;
+	border-radius: 50%;
+}
+
+.nav .back {
+	flex: none;
+	background: var(--hoje-soft);
+	color: var(--hoje-txt);
+}
+
+.nav .date {
+	flex: 1;
+	justify-content: center;
+	min-width: 0;
+	min-height: 44px;
+	background: var(--field);
+	box-shadow: none;
+}
+
+/* The filter. */
+button.filter {
+	flex: none;
+	max-width: 45%;
+	overflow-wrap: anywhere;
+	line-height: 1.2;
+}
+
+.filter span {
+	min-width: 0;
+}
+
+button.filter[data-on] {
+	background: var(--hoje-soft);
+	color: var(--hoje-txt);
+}
+
+.options {
+	width: min(340px, calc(100% - 32px));
+	max-height: min(60dvh, 420px);
+	margin: auto;
+	padding: 12px;
+	overflow-y: auto;
+	border: 1px solid var(--hair);
+	border-radius: 22px;
+	background: var(--card);
+	color: var(--fg);
+	box-shadow: 0 12px 40px light-dark(#00000033, #000000a6);
+}
+
+.options:popover-open {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+/* Under its button; a browser without anchors shows it in the middle. */
+@supports (position-area: bottom) {
+	.options {
+		inset: auto;
+		margin: 8px 0;
+		position-area: bottom span-left;
+		position-try-fallbacks: flip-inline, flip-block;
+	}
+}
+
+.options button {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	min-height: 44px;
+	padding: 0 16px;
+	border-radius: 999px;
+	background: var(--field);
+	font-size: 14px;
+	font-weight: 600;
+	text-align: left;
+	overflow-wrap: anywhere;
+}
+
+.options button[aria-pressed="true"] {
+	background: var(--hoje-soft);
+	color: var(--hoje-txt);
+}
+
+.options svg {
+	width: 16px;
+	height: 16px;
+}
+
+/* The week as piles, on a phone. */
+.plan .piles {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	padding: 8px 4px;
+}
+
+.piles button {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	min-width: 0;
+	padding: 10px 0;
+	border-radius: 16px;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--mut);
+}
+
+.piles button[aria-current] {
+	color: var(--hoje-txt);
+}
+
+.piles button[aria-pressed="true"] {
+	background: var(--hoje-soft);
+	box-shadow: inset 0 0 0 2px var(--hoje);
+}
+
+.piles b {
+	margin: 2px 0 10px;
+	font-size: 20px;
+	font-weight: 700;
+	font-stretch: 112%;
+	line-height: 1.1;
+	color: var(--fg);
+}
+
+.piles small {
+	margin-top: 8px;
+	font-size: 13px;
+	color: var(--fg);
+}
+
+/* One block per task: many of them get thinner. */
+.blocks,
+.none {
+	display: flex;
+	flex-direction: column-reverse;
+	gap: 2px;
+	width: 26px;
+	height: 102px;
+	overflow: hidden;
+}
+
+.blocks i {
+	flex: 0 1 12px;
+	min-height: 1px;
+	border-radius: 4px;
+	background: var(--todo);
+}
+
+.blocks i[data-done] {
+	background: var(--hoje);
+}
+
+.none {
+	border-bottom: 2px dashed var(--edge);
+}
+
+.key {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 14px;
+	padding: 0 4px;
+	font-size: 13px;
+	color: var(--mut);
+}
+
+.key span {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.key i {
+	width: 14px;
+	height: 6px;
+	border-radius: 3px;
+	background: var(--todo);
+}
+
+.key i[data-done] {
+	background: var(--hoje);
+}
+
+.key i[data-late] {
+	background: var(--fg);
+}
+
+.key b {
+	margin-left: auto;
+	color: var(--fg);
+}
+
+/* The chosen day. */
+.chosen {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+}
+
+.dayhead {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 8px 4px 0;
+}
+
+.dayhead h2 {
+	font-size: 20px;
+	line-height: 1.2;
+}
+
+.hero {
+	font-size: 56px;
+	font-weight: 750;
+	font-stretch: 118%;
+	letter-spacing: -0.035em;
+	line-height: 1;
+}
+
+.part {
+	margin: 0;
+	padding-top: 12px;
+	font-size: 13px;
+	font-weight: 650;
+	color: var(--mut);
+}
+
+div:first-child > .part {
+	padding-top: 0;
+}
+
+.hr,
+.nohr {
+	flex: none;
+	width: 52px;
+	font-size: 17px;
+	font-weight: 700;
+	font-stretch: 110%;
+	letter-spacing: -0.02em;
+}
+
+.nohr {
+	font-size: 12px;
+	font-weight: 500;
+	font-stretch: 100%;
+	line-height: 1.2;
+	color: var(--mut);
+}
+
+.repeats {
+	display: inline-flex;
+}
+
+.repeats svg {
+	width: 15px;
+	height: 15px;
+}
+
+/* The month in rings. */
+.monthly {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	gap: 16px;
+	min-width: 0;
+}
+
+.plan .month {
+	padding: 12px 6px;
+}
+
+.month .nav {
+	padding: 0 6px 12px;
+}
+
+.month .key {
+	margin-top: 12px;
+	padding: 0 8px;
+}
+
+.calendar {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	gap: 4px 0;
+	text-align: center;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--mut);
+}
+
+.cell {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	min-width: 0;
+	min-height: 50px;
+	border-radius: 16px;
+}
+
+.cell[aria-pressed="true"] {
+	background: var(--hoje-soft);
+	box-shadow: inset 0 0 0 2px var(--hoje);
+}
+
+.cell small {
+	font-size: 12px;
+}
+
+.cell[aria-current] small {
+	color: var(--hoje-txt);
+}
+
+.ring {
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: 42px;
+	height: 42px;
+}
+
+.ring svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	transform: rotate(-90deg);
+	fill: none;
+}
+
+.ring circle {
+	stroke: var(--todo);
+	stroke-width: 3.4;
+}
+
+.ring circle[data-late] {
+	stroke: var(--fg);
+}
+
+.ring circle[data-done] {
+	stroke: var(--hoje);
+}
+
+.ring b {
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	font-size: 15px;
+	font-stretch: 108%;
+	color: var(--fg);
+}
+
+.cell[data-out] b {
+	font-weight: 500;
+	color: var(--mut);
+}
+
+.cell[aria-current] b {
+	background: var(--hoje);
+	color: var(--on);
+}
+
+.total {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 5px;
+	padding-left: 12px;
+	border-left: 1px solid var(--hair);
+	text-align: left;
+}
+
+.total b {
+	font-size: 24px;
+	font-stretch: 115%;
+	line-height: 1;
+	color: var(--fg);
+}
+
+.bar {
+	display: flex;
+	height: 8px;
+	overflow: hidden;
+	border-radius: 4px;
+	background: var(--track);
+}
+
+.bar i {
+	flex: none;
+	background: var(--hoje);
+}
+
+.bar u {
+	background: var(--todo);
+}
+
+@media (min-width: 900px) {
+	.views {
+		flex: none;
+	}
+
+	button.filter {
+		max-width: 260px;
+	}
+
+	.nav {
+		width: auto;
+	}
+
+	.tools .nav {
+		margin-left: auto;
+	}
+
+	.nav .date {
+		flex: none;
+		min-width: 150px;
+	}
+
+	.nav h2 {
+		font-size: 40px;
+	}
+
+	.nav h2 small {
+		display: inline;
+	}
+
+	.monthly {
+		grid-template-columns: minmax(0, 1fr) 300px;
+	}
+
+	.plan .month {
+		padding: 16px 12px;
+	}
+
+	.month .nav {
+		width: 100%;
+	}
+
+	.calendar {
+		grid-template-columns: repeat(7, minmax(0, 1fr)) 84px;
+	}
+
+	.cell {
+		min-height: 92px;
+	}
+
+	.ring {
+		width: 54px;
+		height: 54px;
+	}
+
+	.ring b {
+		width: 36px;
+		height: 36px;
+		font-size: 18px;
+	}
+
+	.dayhead h2 {
+		font-size: 17px;
+	}
+}
+
+/* A task on the board. */
+.event {
+	position: relative;
+	min-height: 44px;
+	padding: 6px 5px 7px 7px;
+	border-radius: 11px;
+	background: var(--field);
+	font-size: 13px;
+	line-height: 1.25;
+	hyphens: auto;
+	overflow-wrap: anywhere;
+}
+
+/* Room for the tick, which sits on the corner. */
+.event > b {
+	padding-right: 24px;
+}
+
+.event time + b {
+	padding-right: 0;
+}
+
+.event > button {
+	width: 40px;
+	height: 30px;
+	position: absolute;
+	z-index: 1;
+	top: 0;
+	right: 0;
+	align-items: start;
+	justify-items: end;
+	margin: 0;
+	padding: 6px;
+}
+
+.event > button i {
+	width: 20px;
+	height: 20px;
+}
+
+.event > button[data-done] i::after {
+	left: 5px;
+	top: 2px;
+	width: 5px;
+	height: 9px;
+	border-width: 0 2px 2px 0;
+}
+
+.event time {
+	display: block;
+	min-height: 22px;
+	white-space: nowrap;
+	font-weight: 700;
+	font-stretch: 110%;
+}
+
+.event b {
+	display: block;
+	font-weight: 600;
+}
+
+.event small {
+	margin-top: 3px;
+	font-size: 12px;
+	color: var(--mut);
+}
+
+.event small > * {
+	padding-inline: 0;
+	background: none;
+}
+
+.event[data-next] {
+	background: var(--hoje-soft);
+	box-shadow: inset 0 0 0 2px var(--hoje);
+}
+
+.event[data-next] time {
+	font-size: 15px;
+	color: var(--hoje-txt);
+}
+
+/* The week on a desktop: the hours, then a column per day on the same rows. */
+.board {
+	display: grid;
+	grid-template-columns: 40px repeat(7, minmax(0, 1fr));
+	min-width: 0;
+	overflow: hidden;
+	border-radius: 22px;
+	background: var(--card);
+	box-shadow: var(--shadow);
+}
+
+.axis,
+.column {
+	display: grid;
+	grid-template-rows: subgrid;
+	grid-row: 1 / -1;
+	min-width: 0;
+}
+
+.axis span {
+	padding: 4px 4px 0 0;
+	border-top: 1px solid var(--hair);
+	font-size: 12px;
+	line-height: 1.2;
+	text-align: right;
+	color: var(--mut);
+}
+
+.axis > :first-child {
+	border-top: 0;
+}
+
+.column {
+	border-left: 1px solid var(--hair);
+}
+
+.column > header {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-content: start;
+	align-items: end;
+	padding: 10px 4px 10px 6px;
+}
+
+.column header h2 {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 44px;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--mut);
+	overflow-wrap: anywhere;
+}
+
+.column header h2 b {
+	align-self: center;
+	min-height: 44px;
+	font-size: 24px;
+	font-stretch: 115%;
+	line-height: 44px;
+	color: var(--fg);
+}
+
+.column header button {
+	grid-column: 2;
+	grid-row: 1;
+	align-self: end;
+	justify-self: end;
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	border-radius: 50%;
+	color: var(--hoje-txt);
+}
+
+.column header button[aria-pressed="true"] {
+	background: var(--hoje);
+	color: var(--on);
+}
+
+.column header > span {
+	grid-column: 1 / -1;
+	flex-direction: row;
+	width: auto;
+	height: 8px;
+	margin: 2px 0 6px;
+}
+
+.column header > span i {
+	flex: 0 1 12px;
+	min-width: 1px;
+}
+
+.column header small {
+	grid-column: 1 / -1;
+	font-size: 12px;
+	color: var(--mut);
+}
+
+.column[data-today] > header {
+	background: var(--hoje-soft);
+}
+
+.column[data-today] header :is(h2, small) {
+	color: var(--hoje-txt);
+}
+
+.column[data-chosen] > header {
+	box-shadow: inset 0 -3px 0 var(--hoje);
+}
+
+.column > div {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+	padding: 3px;
+	border-top: 1px solid var(--hair);
+}
+
+.now {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	font-size: 12px;
+	font-weight: 700;
+	white-space: nowrap;
+	color: var(--hoje-txt);
+}
+
+.now::after {
+	content: "";
+	flex: 1;
+	height: 2px;
+	background: var(--hoje);
+}
+
+.now svg {
+	flex: none;
+	width: 10px;
+	height: 18px;
+	fill: var(--hoje);
+}

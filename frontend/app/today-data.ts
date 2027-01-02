@@ -80,7 +80,7 @@ export function useWide() {
 
 /* Changes: what a tap does to the day before the API has answered. */
 
-const byTime = (a: Task, b: Task) =>
+export const byTime = (a: Task, b: Task) =>
 	(a.time ?? "99").localeCompare(b.time ?? "99") || a.id - b.id;
 
 export const setDone =
@@ -162,7 +162,7 @@ export function createTag(space_id: number, name: string) {
 	return post;
 }
 
-/** Creates it, and says what was created. */
+/** Creates it, and says what was created. Of a repeated one, answers the first. */
 export async function createTask(
 	{ repeat, newTag, ...task }: Draft,
 	today: string,
@@ -178,9 +178,13 @@ export async function createTask(
 	const when = dayName(first.day, today);
 	if (repeat) {
 		const days = made.length === 1 ? "dia," : "dias, o primeiro";
-		return `Criada em ${made.length} ${days} ${when}: ${first.title}`;
+		return [
+			`Criada em ${made.length} ${days} ${when}: ${first.title}`,
+			first,
+		] as const;
 	}
-	return `Criada${first.day === today ? "" : ` para ${when}`}: ${first.title}`;
+	const said = `Criada${first.day === today ? "" : ` para ${when}`}: ${first.title}`;
+	return [said, first] as const;
 }
 
 /* Loading and saving. */
@@ -191,22 +195,34 @@ function gone(error: unknown) {
 	throw error;
 }
 
+/** The tasks of every space between two days, both counted; no routine steps. */
+export async function tasksBetween(
+	spaces: Schemas["SpaceOut"][],
+	start: string,
+	end: string,
+) {
+	const lists = await Promise.all(
+		spaces.map(({ id }) =>
+			ok(
+				api.GET("/tasks", {
+					params: { query: { space_id: id, start, end } },
+				}),
+			).catch(gone),
+		),
+	);
+	if (!lists.every(Array.isArray)) throw new Error("not tasks");
+	return lists
+		.flat()
+		.filter((task) => task.routine_id === null)
+		.sort(byTime);
+}
+
 async function loadHistory(
 	day: string,
 	spaces: Schemas["SpaceOut"][],
 ): Promise<History> {
 	const [tasks, routines] = await Promise.all([
-		Promise.all(
-			spaces.map(({ id }) =>
-				ok(
-					api.GET("/tasks", {
-						params: {
-							query: { space_id: id, start: addDays(day, -6), end: day },
-						},
-					}),
-				).catch(gone),
-			),
-		),
+		tasksBetween(spaces, addDays(day, -6), day),
 		Promise.all(
 			spaces.map(({ id }) =>
 				ok(
@@ -219,7 +235,7 @@ async function loadHistory(
 	]);
 	return {
 		day,
-		done: tasks.flat().filter((task) => task.done && task.routine_id === null),
+		done: tasks.filter((task) => task.done),
 		routines: routines.flat(),
 	};
 }
@@ -230,10 +246,10 @@ const failure = (error: unknown) =>
 		: "Não consegui guardar. Ficou como estava.";
 
 /**
- * A title still not saved when its field went away, for the next one. By the
- * personal space, so nobody else who signs in here sees it.
+ * A title still not saved when its field went away, for the next one, with the day
+ * it was meant for. By the personal space, so nobody else who signs in sees it.
  */
-export const unsaved = new Map<number, string>();
+export const unsaved = new Map<number, { title: string; day: string }>();
 
 // Outside the page: a save still on its way when it goes is waited for by the next one.
 // It never rejects, so a save that failed does not stop those behind it.
@@ -242,16 +258,18 @@ let queue = Promise.resolve();
 /**
  * What is on screen is the last answer of the API plus the taps still on their way.
  * Once none is, everything is asked again, so rings and bars agree with the server.
+ * `get` answers for `key`: an answer is never shown under another key.
  */
-export function useToday(
+export function useLive(
 	spaces: Schemas["SpaceOut"][],
-	date: string,
-	time: string,
+	key: string,
+	get: () => Promise<Day>,
+	/** Once an answer is on screen. */
+	after?: (day: Day, current: () => boolean) => void,
 ) {
-	const [server, setServer] = useState<Day>();
+	const [server, setServer] = useState<{ key: string; day: Day }>();
 	const [changes, setChanges] = useState<Change[]>([]);
-	const [history, setHistory] = useState<History | "failed">();
-	const [stale, setStale] = useState(false);
+	const [failed, setFailed] = useState<string>();
 	const [message, setMessage] = useState<{ error: boolean; text: string }>();
 	const latest = useRef(0);
 	const sending = useRef(0);
@@ -260,46 +278,29 @@ export function useToday(
 		const mine = ++latest.current;
 		// An answer older than a newer request, or than a tap, is dropped.
 		const current = () => mine === latest.current;
-		let day: string;
-		// Asked before a save ends, the day would not have it.
+		// Asked before a save ends, the answer would not have it.
 		await queue;
 		try {
-			const answer = await ok(api.GET("/today"));
-			if (!Array.isArray(answer.tasks)) throw new Error("not a day");
+			const day = await get();
 			if (!current()) return;
-			setServer(answer);
-			setStale(false);
+			setServer({ key, day });
+			setFailed(undefined);
 			if (unsaved.has(ownSpace(spaces)?.id)) {
 				const text = "Não consegui criar a tarefa. O título ficou no campo.";
 				setMessage({ error: true, text });
 			}
-			day = answer.day;
+			after?.(day, current);
 		} catch {
-			if (current()) setStale(true);
-			return;
+			if (current()) setFailed(key);
 		}
-		try {
-			const past = await loadHistory(day, spaces);
-			if (current()) setHistory(past);
-		} catch {
-			if (!current()) return;
-			// A history of the same day stays on screen.
-			setHistory((old) =>
-				old !== "failed" && old?.day === day ? old : "failed",
-			);
-		}
-	}, [spaces]);
+	}, [spaces, key, get, after]);
 
+	// A save that ends asks for what is on screen then, not when it was tapped.
+	const loader = useRef(load);
 	useEffect(() => {
+		loader.current = load;
 		load();
 	}, [load]);
-
-	// The day turned in Lisbon with the page in front: ask, and again each minute
-	// while the API, behind the device's clock, still answers the day before.
-	const behind = server && server.day !== date ? time : "";
-	useEffect(() => {
-		if (behind) load();
-	}, [load, behind]);
 
 	useEffect(() => {
 		const back = () => {
@@ -318,7 +319,7 @@ export function useToday(
 		queue = queue.then(async () => {
 			try {
 				await send();
-				setServer((day) => day && change(day));
+				setServer((old) => old && { ...old, day: change(old.day) });
 				const text = success?.();
 				// A tap that failed is still said: a later success does not wipe it.
 				if (text)
@@ -327,11 +328,61 @@ export function useToday(
 				setMessage({ error: true, text: failure(error) });
 			}
 			setChanges((list) => list.filter((one) => one !== change));
-			if (--sending.current === 0) load();
+			if (--sending.current === 0) loader.current();
 		});
 	};
 
-	const data = server && changes.reduce((day, change) => change(day), server);
-	const saving = changes.length > 0;
-	return { data, history, stale, message, saving, act, load };
+	return {
+		data:
+			server?.key === key
+				? changes.reduce((day, change) => change(day), server.day)
+				: undefined,
+		/** Something was answered once, for this key or another. */
+		answered: server !== undefined,
+		stale: failed === key,
+		message,
+		saving: changes.length > 0,
+		act,
+		load,
+	};
+}
+
+async function getToday() {
+	const answer = await ok(api.GET("/today"));
+	if (!Array.isArray(answer.tasks)) throw new Error("not a day");
+	return answer;
+}
+
+export function useToday(
+	spaces: Schemas["SpaceOut"][],
+	date: string,
+	time: string,
+) {
+	const [history, setHistory] = useState<History | "failed">();
+	const past = useCallback(
+		async ({ day }: Day, current: () => boolean) => {
+			try {
+				const answer = await loadHistory(day, spaces);
+				if (current()) setHistory(answer);
+			} catch {
+				if (!current()) return;
+				// A history of the same day stays on screen.
+				setHistory((old) =>
+					old !== "failed" && old?.day === day ? old : "failed",
+				);
+			}
+		},
+		[spaces],
+	);
+	const live = useLive(spaces, "today", getToday, past);
+	const { data, load } = live;
+
+	// The day turned in Lisbon with the page in front: ask, and again each minute
+	// while the API, behind the device's clock, still answers the day before.
+	const behind = data && data.day !== date ? time : "";
+	useEffect(() => {
+		if (behind) load();
+	}, [load, behind]);
+
+	return { ...live, history };
 }
