@@ -4,6 +4,7 @@ import { Icon } from "./icons";
 import styles from "./page.module.css";
 import { useAccount } from "./session";
 import { type Day, longDate, useClock, useToday, useWide } from "./today-data";
+import { NewTask } from "./today-new";
 import { Habits, Routines, Week } from "./today-routines";
 import { Pending, Tasks } from "./today-tasks";
 import ui from "./ui.module.css";
@@ -88,9 +89,12 @@ export default function Today() {
 
 	return (
 		<main className={styles.page}>
-			<header>
-				<h1>Hoje</h1>
-				{data ? <p className={ui.mut}>{longDate(data.day)}</p> : null}
+			<header className={styles.top}>
+				<div>
+					<h1>Hoje</h1>
+					{data ? <p className={ui.mut}>{longDate(data.day)}</p> : null}
+				</div>
+				{data ? <NewTask today={data.day} wide={wide} act={act} /> : null}
 			</header>
 			{data ? (
 				<>

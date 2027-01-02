@@ -39,6 +39,10 @@ export const weekday = (day: string) => longDate(day).split(",")[0];
 export const shortDate = (day: string) =>
 	`${Number(day.slice(8))} ${longDate(day).split(" de ")[1].slice(0, 3)}`;
 
+/** "hoje, 4 jan" or "sex, 8 jan" */
+export const dayName = (day: string, today: string) =>
+	`${day === today ? "hoje" : weekday(day).slice(0, 3)}, ${shortDate(day)}`;
+
 /** "09:00:00" as "9:00" */
 export const hour = (time: string) => time.slice(0, 5).replace(/^0/, "");
 
@@ -130,6 +134,30 @@ export const addCount =
 			};
 		}),
 	});
+
+/* A new task. */
+
+export type Draft = Schemas["TaskCreate"] & {
+	repeat?: Pick<Schemas["TaskRepeat"], "weekdays" | "until">;
+};
+
+/** Where a task goes when nobody says otherwise. */
+export const ownSpace = (spaces: Schemas["SpaceOut"][]) =>
+	spaces.find((space) => space.kind === "personal") ?? spaces[0];
+
+/** Creates it, and says what was created. */
+export async function createTask({ repeat, ...task }: Draft, today: string) {
+	const made = repeat
+		? await ok(api.POST("/tasks/repeat", { body: { ...task, ...repeat } }))
+		: [await ok(api.POST("/tasks", { body: task }))];
+	const [first] = made;
+	const when = dayName(first.day, today);
+	if (repeat) {
+		const days = made.length === 1 ? "dia," : "dias, o primeiro";
+		return `Criada em ${made.length} ${days} ${when}: ${first.title}`;
+	}
+	return `Criada${first.day === today ? "" : ` para ${when}`}: ${first.title}`;
+}
 
 /* Loading and saving. */
 
