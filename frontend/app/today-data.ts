@@ -230,7 +230,7 @@ const failure = (error: unknown) =>
 		: "Não consegui guardar. Ficou como estava.";
 
 /**
- * A title that failed to save after its page was gone, for the next one. By the
+ * A title still not saved when its field went away, for the next one. By the
  * personal space, so nobody else who signs in here sees it.
  */
 export const unsaved = new Map<number, string>();
@@ -263,16 +263,16 @@ export function useToday(
 		let day: string;
 		// Asked before a save ends, the day would not have it.
 		await queue;
-		if (unsaved.has(ownSpace(spaces)?.id)) {
-			const text = "Não consegui criar a tarefa. O título ficou no campo.";
-			setMessage({ error: true, text });
-		}
 		try {
 			const answer = await ok(api.GET("/today"));
 			if (!Array.isArray(answer.tasks)) throw new Error("not a day");
 			if (!current()) return;
 			setServer(answer);
 			setStale(false);
+			if (unsaved.has(ownSpace(spaces)?.id)) {
+				const text = "Não consegui criar a tarefa. O título ficou no campo.";
+				setMessage({ error: true, text });
+			}
 			day = answer.day;
 		} catch {
 			if (current()) setStale(true);

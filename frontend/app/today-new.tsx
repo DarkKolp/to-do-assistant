@@ -22,21 +22,30 @@ export function NewTask({
 	// A ref: a second Enter can arrive before the state is drawn.
 	const locked = useRef(false);
 	const options = useRef<HTMLButtonElement>(null);
-	const here = useRef(true);
+	// The title sent and not saved: if the field goes away with it, the next one
+	// starts from it, whether the save failed before that or after.
+	const unsent = useRef(title);
 
 	useEffect(() => {
-		here.current = true;
 		// It is in the field now.
 		unsaved.delete(home.id);
 		return () => {
-			here.current = false;
+			if (unsent.current) unsaved.set(home.id, unsent.current);
 		};
 	}, [home.id]);
+
+	function change(value: string) {
+		// Deleted or changed by hand, it is not to come back. While it is being saved
+		// the field is free for the next one, and the save may still fail.
+		if (!locked.current && !value.includes(unsent.current)) unsent.current = "";
+		setTitle(value);
+	}
 
 	const create: Create = (draft, sheet) => {
 		if (locked.current) return;
 		locked.current = true;
 		setSending(true);
+		unsent.current = draft.title;
 		const typed = title;
 		let said = "";
 		// No change to the day: a new task has no id until the API answers.
@@ -45,13 +54,14 @@ export function NewTask({
 			async () => {
 				try {
 					said = await createTask(draft, today);
+					unsent.current = "";
+					unsaved.delete(home.id);
 					// What was typed after it while it was being saved stays.
 					setTitle((now) =>
 						now.startsWith(typed) ? now.slice(typed.length) : now,
 					);
 					sheet?.done();
 				} catch (error) {
-					if (!here.current) unsaved.set(home.id, draft.title);
 					// An open sheet says it itself; without one, the messages do.
 					if (!sheet?.failed(error)) throw error;
 				} finally {
@@ -83,7 +93,7 @@ export function NewTask({
 						aria-label="Nova tarefa para hoje"
 						placeholder={`Nova tarefa para hoje${wide ? ", Enter para criar" : ""}`}
 						value={title}
-						onChange={(event) => setTitle(event.target.value)}
+						onChange={(event) => change(event.target.value)}
 						autoComplete="off"
 						enterKeyHint="done"
 					/>
@@ -105,7 +115,7 @@ export function NewTask({
 			{open ? (
 				<TaskSheet
 					title={title}
-					onTitle={setTitle}
+					onTitle={change}
 					today={today}
 					sending={sending}
 					onCreate={create}

@@ -47,7 +47,8 @@ const reveal = (element: HTMLElement | null) =>
 
 /** What is wrong with the repetition asked for, or nothing. 0 is Monday. */
 function wrongRepeat(day: string, until: string, weekdays: number[]) {
-	if (!weekdays.length) return until ? "Escolhe em que dias se repete." : "";
+	if (!weekdays.length)
+		return until ? "Escolhe em que dias se repete, ou apaga o último dia." : "";
 	if (!until) return "Escolhe até que dia se repete.";
 	if (until < day) return "O último dia é antes do primeiro.";
 	const span = (Date.parse(until) - Date.parse(day)) / 86_400_000 + 1;
