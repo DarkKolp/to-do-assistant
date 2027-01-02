@@ -675,22 +675,23 @@ test("taps go through the messages that lie over the page", async ({
 	await expect(bars(page)).toBeVisible();
 	const slow = await hold(page, "**/api/routines/*/count");
 
-	// "+" just above the tabs, where the messages show.
-	const tabs = await page
-		.getByRole("navigation", { name: "Principal" })
+	// "+" just above the field for a new task, where the messages show.
+	const field = await page
+		.locator("form")
+		.filter({ has: page.getByLabel("Nova tarefa para hoje") })
 		.boundingBox();
 	const plus = button(page, "Mais 1: Água");
 	const start = await plus.boundingBox();
-	if (!tabs || !start) throw new Error("not on screen");
+	if (!field || !start) throw new Error("not on screen");
 	await page.evaluate(
 		(by) => window.scrollBy(0, by),
-		start.y + start.height / 2 - (tabs.y - 30),
+		start.y + start.height / 2 - (field.y - 30),
 	);
 	const box = await plus.boundingBox();
 	if (!box) throw new Error("not on screen");
 	const x = box.x + box.width / 2;
 	const y = box.y + box.height / 2;
-	expect(Math.abs(y - (tabs.y - 30))).toBeLessThan(2);
+	expect(Math.abs(y - (field.y - 30))).toBeLessThan(2);
 
 	const saving = page.getByText("A guardar…");
 	const habits = card(page, "Hábitos");

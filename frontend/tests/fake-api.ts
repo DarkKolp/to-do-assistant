@@ -31,6 +31,8 @@ export type World = {
 	>[];
 	/** Habit counts, by "<routine id>:<day>". */
 	counts: Record<string, number>;
+	/** Tags by space id. */
+	tags?: Record<number, Schemas["TagOut"][]>;
 };
 export type Asked = {
 	method: string;
@@ -96,6 +98,28 @@ function todayOf(world: World): Schemas["TodayOut"] {
 	};
 }
 
+function createIn(
+	world: World,
+	body: Schemas["TaskCreate"],
+	day: string,
+	series_id: string | null,
+): Schemas["TaskOut"] {
+	const tags = world.tags?.[body.space_id] ?? [];
+	const task = {
+		id: 1000 + world.tasks.length,
+		space_id: body.space_id,
+		title: body.title,
+		day,
+		time: body.time ? `${body.time}:00` : null,
+		done: false,
+		series_id,
+		routine_id: null,
+		tags: tags.filter((tag) => body.tag_ids?.includes(tag.id)),
+	};
+	world.tasks.push(task);
+	return task;
+}
+
 // The requests "Hoje" makes, answered from the world.
 function inWorld(
 	world: World,
@@ -112,6 +136,35 @@ function inWorld(
 		return routinesOf(world, url.searchParams.get("day") ?? "").filter(
 			(routine) => routine.space_id === space,
 		);
+	}
+	if (path === "/tags") {
+		world.tags ??= {};
+		if (method === "GET") return world.tags[space] ?? [];
+		const { space_id, name } = body as Schemas["TagCreate"];
+		world.tags[space_id] ??= [];
+		const list = world.tags[space_id];
+		// As the API: a name the space has answers that tag.
+		let tag = list.find((one) => one.name === name);
+		if (!tag) {
+			const all = Object.values(world.tags).flat();
+			tag = { id: 500 + all.length, name, description: null };
+			list.push(tag);
+		}
+		return tag;
+	}
+	if (path === "/tasks" && method === "POST") {
+		const { day } = body as Schemas["TaskCreate"];
+		return createIn(world, body as Schemas["TaskCreate"], day, null);
+	}
+	if (path === "/tasks/repeat") {
+		const { day, until, weekdays } = body as Schemas["TaskRepeat"];
+		const made = [];
+		for (let on = day; on <= until; on = plus(on, 1)) {
+			if (weekdays.includes((new Date(on).getUTCDay() + 6) % 7)) {
+				made.push(createIn(world, body as Schemas["TaskRepeat"], on, "made"));
+			}
+		}
+		return made;
 	}
 	if (path === "/tasks") {
 		const start = url.searchParams.get("start") ?? "";

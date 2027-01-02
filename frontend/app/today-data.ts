@@ -39,6 +39,10 @@ export const weekday = (day: string) => longDate(day).split(",")[0];
 export const shortDate = (day: string) =>
 	`${Number(day.slice(8))} ${longDate(day).split(" de ")[1].slice(0, 3)}`;
 
+/** "hoje, 4 jan" or "sex, 8 jan" */
+export const dayName = (day: string, today: string) =>
+	`${day === today ? "hoje" : weekday(day).slice(0, 3)}, ${shortDate(day)}`;
+
 /** "09:00:00" as "9:00" */
 export const hour = (time: string) => time.slice(0, 5).replace(/^0/, "");
 
@@ -131,6 +135,54 @@ export const addCount =
 		}),
 	});
 
+/* A new task. */
+
+export type Draft = Schemas["TaskCreate"] & {
+	/** A tag still only a name: made first, and given to the task. */
+	newTag?: string;
+	repeat?: Pick<Schemas["TaskRepeat"], "weekdays" | "until">;
+};
+
+/** Where a task goes when nobody says otherwise. */
+export const ownSpace = (spaces: Schemas["SpaceOut"][]) =>
+	spaces.find((space) => space.kind === "personal") ?? spaces[0];
+
+// On their way, by space and name: asked twice at once, the API would get two.
+const tagging = new Map<string, Promise<Schemas["TagOut"]>>();
+
+/** The API answers the tag it already has for a name. */
+export function createTag(space_id: number, name: string) {
+	const key = `${space_id}:${name.toLowerCase()}`;
+	const post =
+		tagging.get(key) ??
+		ok(api.POST("/tags", { body: { space_id, name } })).finally(() =>
+			tagging.delete(key),
+		);
+	tagging.set(key, post);
+	return post;
+}
+
+/** Creates it, and says what was created. */
+export async function createTask(
+	{ repeat, newTag, ...task }: Draft,
+	today: string,
+) {
+	if (newTag) {
+		const { id } = await createTag(task.space_id, newTag);
+		task.tag_ids = [...new Set([...task.tag_ids, id])];
+	}
+	const made = repeat
+		? await ok(api.POST("/tasks/repeat", { body: { ...task, ...repeat } }))
+		: [await ok(api.POST("/tasks", { body: task }))];
+	const [first] = made;
+	const when = dayName(first.day, today);
+	if (repeat) {
+		const days = made.length === 1 ? "dia," : "dias, o primeiro";
+		return `Criada em ${made.length} ${days} ${when}: ${first.title}`;
+	}
+	return `Criada${first.day === today ? "" : ` para ${when}`}: ${first.title}`;
+}
+
 /* Loading and saving. */
 
 // A space the person was removed from answers 404: the others still count.
@@ -177,6 +229,12 @@ const failure = (error: unknown) =>
 		? "Já não existe, ou deixaste de ter acesso."
 		: "Não consegui guardar. Ficou como estava.";
 
+/**
+ * A title still not saved when its field went away, for the next one. By the
+ * personal space, so nobody else who signs in here sees it.
+ */
+export const unsaved = new Map<number, string>();
+
 // Outside the page: a save still on its way when it goes is waited for by the next one.
 // It never rejects, so a save that failed does not stop those behind it.
 let queue = Promise.resolve();
@@ -211,6 +269,10 @@ export function useToday(
 			if (!current()) return;
 			setServer(answer);
 			setStale(false);
+			if (unsaved.has(ownSpace(spaces)?.id)) {
+				const text = "Não consegui criar a tarefa. O título ficou no campo.";
+				setMessage({ error: true, text });
+			}
 			day = answer.day;
 		} catch {
 			if (current()) setStale(true);
